@@ -1,0 +1,242 @@
+"""Command line: `dailypicks setup | app | run | news | scan | check | autostart` (also `etf-research`)."""
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+
+from .config import Config, load_config
+
+
+def _apply_overrides(cfg: Config, args: argparse.Namespace) -> Config:
+    if getattr(args, "model", None):
+        cfg.ollama.model = args.model
+    if getattr(args, "host", None):
+        cfg.ollama.host = args.host
+    if getattr(args, "num_ctx", None):
+        cfg.ollama.num_ctx = args.num_ctx
+    if getattr(args, "think", False):
+        cfg.ollama.think = True
+    if getattr(args, "picks", None):
+        cfg.picks.per_day = args.picks
+    if getattr(args, "port", None):
+        cfg.app.port = args.port
+    cfg.validate()
+    return cfg
+
+
+def _say(msg: str) -> None:
+    if sys.stderr is not None:
+        print(msg, file=sys.stderr, flush=True)
+
+
+def _setup_logging(cfg: Config, verbose: bool, to_file: bool) -> None:
+    handlers: list[logging.Handler] = []
+    if sys.stderr is not None:  # None when started windowless (pythonw) at login
+        handlers.append(logging.StreamHandler())
+    if to_file:
+        logs = cfg.path("logs")
+        logs.mkdir(parents=True, exist_ok=True)
+        handlers.append(RotatingFileHandler(logs / "app.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8"))
+    logging.basicConfig(level=logging.INFO if (verbose or to_file) else logging.WARNING, handlers=handlers,
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s", force=True)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("yfinance").setLevel(logging.WARNING)
+
+
+# ---------------------------------------------------------------- commands
+
+def cmd_app(cfg: Config, args) -> int:
+    from .app import serve
+    return serve(cfg, open_browser=False if args.no_browser else None, run_on_start=not args.no_auto_run)
+
+
+def cmd_run(cfg: Config, args) -> int:
+    from .llm import LLMError, OllamaLLM
+    from .runner import run_once
+
+    llm = OllamaLLM(cfg.ollama)
+    try:
+        llm.check()
+        result, md, js = run_once(cfg, llm, refresh=args.refresh, progress=_say)
+    except (LLMError, ValueError) as exc:
+        _say(f"Run failed: {exc}")
+        return 1
+    if result.brief:
+        print(f"\n{result.brief.summary}")
+    for p in result.picks:
+        print(f"\nBUY {p.ticker}: {p.headline}\n  {p.why_today}\n  Risk: {p.risk}")
+    s = result.track_summary
+    if s.get("count"):
+        print(f"\nPast picks: {s['count']}, average {s['avg_ret'] * 100:+.1f}% vs S&P 500 {s['avg_spy'] * 100:+.1f}%")
+    print(f"\nReport: {md}\nNot financial advice; read the report's caveats.")
+    return 0
+
+
+def cmd_setup(cfg: Config, args) -> int:
+    import subprocess
+
+    from . import hardware
+    from .config import LOCAL_CONFIG
+
+    hw = hardware.detect()
+    vram = args.vram if args.vram is not None else hw.vram_gb
+    if hw.gpu:
+        print(f"GPU: {hw.gpu}, {hw.vram_gb:g} GB available to models")
+    else:
+        print("No NVIDIA GPU or Apple silicon found." + ("" if args.vram else
+              " If you have one, run again with --vram <GB>."))
+    tier = hardware.recommend(vram)
+    model = args.model or tier.model
+    print(f"Model: {model}{'' if args.model else ' (recommended)'}. {'' if args.model else tier.note}")
+
+    installed = hardware.installed_models(cfg.ollama.host)
+    if installed is None:
+        print(f"Ollama isn't answering at {cfg.ollama.host}. Install it from https://ollama.com/download and start it.")
+    elif model not in installed and f"{model}:latest" not in installed:
+        if args.pull:
+            print(f"Downloading {model} (this can take a while)...")
+            if subprocess.run(["ollama", "pull", model]).returncode != 0:
+                print("The download failed; run `ollama pull " + model + "` yourself.")
+                return 1
+        else:
+            print(f"Not installed yet. Download it with:  ollama pull {model}   (or rerun with --pull)")
+    else:
+        print("Already installed.")
+
+    settings = {"model": model, "num_ctx": tier.num_ctx}
+    if args.dry_run:
+        print(f"Would write to {LOCAL_CONFIG}: {settings}")
+        return 0
+    hardware.write_local_config(cfg.base_dir / LOCAL_CONFIG, settings)
+    print(f"Saved to {cfg.base_dir / LOCAL_CONFIG}. Next: `dailypicks check`, then `dailypicks app`.")
+    return 0
+
+
+def cmd_news(cfg: Config, args) -> int:
+    from .data.news import fetch_news
+
+    headlines, errors = fetch_news(cfg.news.feeds, cfg.news.max_age_hours, cfg.news.max_headlines,
+                                   cfg.news.max_per_source)
+    for h in headlines:
+        print(h.line()[:200])
+    print(f"\n{len(headlines)} headlines from {len({h.source for h in headlines})} sources.")
+    if errors:
+        print(f"Feeds that failed: {', '.join(errors)}")
+    return 0 if headlines else 1
+
+
+def cmd_scan(cfg: Config, args) -> int:
+    from .agents.base import PICK_COLUMNS, TABLE_LEGEND, metrics_table
+    from .pipeline import load_data
+
+    data = load_data(cfg, refresh=args.refresh, progress=_say)
+    print(f"\nMarket data as of {data.as_of}\n")
+    for s in data.macro.signals:
+        print(f"  - {s}")
+    print(f"\nTop {args.top} by the numbers:\n{TABLE_LEGEND}\n")
+    print(metrics_table(data.scored.head(args.top), columns=PICK_COLUMNS))
+    return 0
+
+
+def cmd_check(cfg: Config, args) -> int:
+    from pydantic import BaseModel
+
+    from .llm import LLMError, OllamaLLM
+
+    llm = OllamaLLM(cfg.ollama)
+    try:
+        name = llm.check()
+        _say(f"Ollama is reachable at {cfg.ollama.host} and {name} is installed.")
+
+        class Ping(BaseModel):
+            ticker: str
+            ok: bool
+
+        _say("Asking the model for a small structured answer...")
+        out = llm.structured(agent="check", system="You are a test.", user='Return ticker "SPY" and ok=true.',
+                             schema=Ping, allowed_tickers=["SPY", "QQQ"])
+        c = llm.calls[-1]
+        _say(f"OK: {out.model_dump()} in {c.seconds}s ({c.output_tokens or 0} output tokens). "
+             "Ready: start the app with `dailypicks app`.")
+        return 0
+    except LLMError as exc:
+        _say(f"Problem: {exc}")
+        return 1
+
+
+def cmd_autostart(cfg: Config, args) -> int:
+    from . import autostart
+
+    if args.action == "install":
+        cfg_file = Path(args.config).resolve() if args.config else cfg.base_dir / "config.toml"
+        try:
+            path = autostart.install(cfg_file)
+        except FileNotFoundError as exc:
+            _say(f"{exc}. Run this from the project folder, or pass --config.")
+            return 1
+        print(f"Installed: {path}\nThe app will start each time you log in and pick ETFs every morning.\n"
+              "Remove it any time with: dailypicks autostart remove")
+    elif args.action == "remove":
+        path = autostart.remove()
+        print(f"Removed {path}" if path else "Autostart wasn't installed.")
+    else:
+        on, path = autostart.status()
+        print(f"Autostart is {'ON' if on else 'off'} ({path})")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="dailypicks", description="Daily Picks: two news-driven ETF picks a day, "
+                                                                "made by AI agents on your own computer.")
+    p.add_argument("--config", help="path to config.toml (default: ./config.toml)")
+    p.add_argument("-v", "--verbose", action="store_true")
+    sub = p.add_subparsers(dest="command", required=True)
+
+    llm_opts = argparse.ArgumentParser(add_help=False)
+    llm_opts.add_argument("--model", help="Ollama model, e.g. qwen3:8b or qwen3.5:9b")
+    llm_opts.add_argument("--host", help="Ollama URL (default http://localhost:11434)")
+    llm_opts.add_argument("--num-ctx", type=int, help="context window tokens")
+    llm_opts.add_argument("--think", action="store_true", help="let the model reason first (much slower)")
+
+    su = sub.add_parser("setup", help="detect your GPU, pick a model that fits it, save it for this computer")
+    su.add_argument("--vram", type=float, help="GPU memory in GB, if it isn't detected")
+    su.add_argument("--model", help="use this Ollama model instead of the recommendation")
+    su.add_argument("--pull", action="store_true", help="download the model if it isn't installed")
+    su.add_argument("--dry-run", action="store_true", help="show what would be saved without saving")
+
+    a = sub.add_parser("app", parents=[llm_opts], help="start the dashboard and the daily morning run")
+    a.add_argument("--no-browser", action="store_true", help="don't open the dashboard in a browser")
+    a.add_argument("--no-auto-run", action="store_true", help="only serve the dashboard; no scheduled runs")
+    a.add_argument("--port", type=int)
+
+    r = sub.add_parser("run", parents=[llm_opts], help="pick today's ETFs now, from the command line")
+    r.add_argument("--picks", type=int, choices=[1, 2, 3], help="how many ETFs to pick")
+    r.add_argument("--refresh", action="store_true", help="ignore cached market data")
+
+    sub.add_parser("news", help="show the headlines the agents would read (no AI)")
+
+    s = sub.add_parser("scan", help="market data and quant scores only (no AI)")
+    s.add_argument("--refresh", action="store_true")
+    s.add_argument("--top", type=int, default=20)
+
+    sub.add_parser("check", parents=[llm_opts], help="verify Ollama and the model work")
+
+    au = sub.add_parser("autostart", help="start the app automatically when you log in")
+    au.add_argument("action", choices=["install", "remove", "status"])
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        cfg = _apply_overrides(load_config(args.config), args)
+    except (ValueError, FileNotFoundError) as exc:
+        _say(f"Config error: {exc}")
+        return 2
+    _setup_logging(cfg, args.verbose, to_file=args.command == "app")
+    commands = {"setup": cmd_setup, "app": cmd_app, "run": cmd_run, "news": cmd_news, "scan": cmd_scan, "check": cmd_check,
+                "autostart": cmd_autostart}
+    return commands[args.command](cfg, args)

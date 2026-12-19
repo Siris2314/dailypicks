@@ -1,0 +1,135 @@
+"""The local web app (HTTP layer, security checks) and the autostart entries."""
+from __future__ import annotations
+
+import json
+import threading
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+from etf_research import autostart
+from etf_research.app import Engine, make_handler
+from etf_research.history import save_history
+from etf_research.pipeline import run_picks
+from etf_research.report import write_reports
+
+from .conftest import make_headlines
+from .test_pipeline import TODAY, FakeLLM
+
+
+@pytest.fixture
+def server(cfg):
+    engine = Engine(cfg)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), None)
+    port = srv.server_address[1]
+    srv.RequestHandlerClass = make_handler(engine, port)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    yield engine, f"http://127.0.0.1:{port}"
+    srv.shutdown()
+    srv.server_close()
+
+
+def call(url, body=None, headers=None):
+    data = None if body is None else json.dumps(body).encode()
+    h = {"Content-Type": "application/json", **(headers or {})}
+    req = urllib.request.Request(url, data=data, headers=h, method="POST" if body is not None else "GET")
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+
+def test_serves_dashboard_and_status(server):
+    _, url = server
+    code, body = call(url + "/")
+    assert code == 200 and b"Daily Picks" in body
+    code, body = call(url + "/api/status")
+    st = json.loads(body)
+    assert code == 200 and st["running"] is False and st["last_run"] is None
+
+
+def test_rejects_foreign_host_header(server):
+    _, url = server
+    code, _ = call(url + "/api/status", headers={"Host": "evil.example:8765"})
+    assert code == 403
+
+
+def test_run_needs_app_header_and_local_origin(server):
+    engine, url = server
+    started = []
+    engine.start = lambda reason: started.append(reason) or True
+    good = {"X-ETF-App": "1"}
+    assert call(url + "/api/run", {})[0] == 403
+    assert call(url + "/api/run", {}, {**good, "Origin": "https://evil.example"})[0] == 403
+    assert started == []
+    code, body = call(url + "/api/run", {}, good)
+    assert code == 200 and json.loads(body)["started"] and started == ["requested from the app"]
+
+
+def test_latest_history_and_report_download(server, cfg, bundle):
+    engine, url = server
+    assert json.loads(call(url + "/api/latest")[1]) is None
+    r = run_picks(cfg, FakeLLM(), data=bundle, headlines=make_headlines(), today=TODAY)
+    md, js = write_reports(r, engine.reports_dir)
+    latest = json.loads(call(url + "/api/latest")[1])
+    assert latest["report_json"] == js.name and latest["picks"][0]["ticker"] == "GLD"
+    hist = json.loads(call(url + "/api/history")[1])
+    assert hist[0]["report_md"] == md.name and hist[0]["picks"][0]["ticker"] == "GLD"
+    code, body = call(url + "/reports/" + md.name)
+    assert code == 200 and b"Not financial advice" in body
+    assert call(url + "/reports/..%2Fpicks_history.json")[0] == 404
+    assert call(url + "/reports/picks_history.json")[0] == 404
+
+
+def test_due_once_per_day(cfg):
+    from datetime import date
+
+    engine = Engine(cfg)
+    cfg.app.run_after_hour = 0
+    assert engine.due()
+    save_history(cfg.base_dir, {"picks": [], "last_run": {"date": date.today().isoformat()}})
+    assert not engine.due()
+
+
+@pytest.mark.parametrize("system", ["Windows", "Linux", "Darwin"])
+def test_autostart_entries(system, tmp_path):
+    cfg_file = tmp_path / "my folder" / "config.toml"
+    text = autostart.entry_content(cfg_file, system=system, python=tmp_path / "py" / "pythonw.exe")
+    path = str(cfg_file.resolve())
+    if system == "Linux":  # desktop entries escape backslashes (Windows paths when the test runs on Windows)
+        path = path.replace("\\", "\\\\")
+    assert "etf_research" in text and "app" in text and path in text
+    if system == "Windows":
+        assert ', 0, False' in text  # hidden window
+        assert f'""{cfg_file.resolve()}""' in text  # path with a space is quoted
+    if system == "Linux":
+        assert text.startswith("[Desktop Entry]") and "Exec=\"" in text
+    if system == "Darwin":
+        assert "<key>RunAtLoad</key><true/>" in text
+
+
+def test_autostart_install_and_remove(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setattr(autostart.platform, "system", lambda: "Linux")
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text("")
+    path = autostart.install(cfg_file)
+    assert path.exists() and autostart.status()[0]
+    assert autostart.remove() == path and not autostart.status()[0]
+
+
+def test_autostart_replaces_the_pre_rename_entry(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setattr(autostart.platform, "system", lambda: "Linux")
+    old = autostart.entry_path(legacy=True)
+    old.parent.mkdir(parents=True)
+    old.write_text("[Desktop Entry]\n")
+    assert autostart.status() == (True, old)
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text("")
+    new = autostart.install(cfg_file)
+    assert new.name == "dailypicks.desktop" and new.exists() and not old.exists()

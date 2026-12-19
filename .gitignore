@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.cache/
+.pytest_cache/
+reports/
+logs/
+
+# your picks history stays on this computer
+picks_history.json
+# this computer's own settings (see config.toml)
+config.local.toml
+# files from the earlier profile-based version of the app
+profile.json
+state.json

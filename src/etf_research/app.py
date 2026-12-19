@@ -1,0 +1,300 @@
+"""The desktop app: a local web dashboard plus a scheduler that runs the research every morning.
+
+Started at login by `etf-research autostart install`. Serves http://127.0.0.1:8765 only (no login, so it
+must never listen on a network address), waits for Ollama to come up after boot, and runs once a day.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+import traceback
+import urllib.request
+import webbrowser
+from datetime import date, datetime
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib import resources
+from pathlib import Path
+from typing import Any
+
+from .config import Config
+from .history import load_history
+from .llm import LLMError, OllamaLLM
+from .report import REPORT_NAME
+from .runner import run_once
+
+log = logging.getLogger(__name__)
+RETRY_AFTER_FAILURE_S = 30 * 60
+
+
+class Engine:
+    """Owns the run lifecycle. The HTTP handler and the scheduler both talk to it."""
+
+    def __init__(self, cfg: Config):
+        self.cfg = cfg
+        self.lock = threading.Lock()
+        self.running = False
+        self.progress: list[dict[str, str]] = []
+        self.error: str | None = None
+        self.ollama_ok: bool | None = None
+        self.next_attempt = 0.0
+        self.started_at: str | None = None
+
+    # ---------------------------------------------------------------- scheduling
+
+    def due(self) -> bool:
+        if self.running or time.time() < self.next_attempt:
+            return False
+        last = (load_history(self.cfg.base_dir).get("last_run") or {}).get("date")
+        return last != date.today().isoformat() and datetime.now().hour >= self.cfg.app.run_after_hour
+
+    def scheduler(self, stop: threading.Event) -> None:
+        while not stop.is_set():
+            try:
+                if self.due():
+                    self.start(reason="morning run")
+            except Exception:  # never let the scheduler thread die
+                log.exception("scheduler error")
+            stop.wait(60)
+
+    def start(self, reason: str) -> bool:
+        with self.lock:
+            if self.running:
+                return False
+            self.running, self.error, self.progress = True, None, []
+            self.started_at = datetime.now().isoformat(timespec="seconds")
+        log.info("starting run (%s)", reason)
+        threading.Thread(target=self._run, daemon=True, name="picks-run").start()
+        return True
+
+    def _say(self, msg: str) -> None:
+        log.info("%s", msg)
+        self.progress.append({"time": datetime.now().strftime("%H:%M:%S"), "message": msg})
+
+    def wait_for_ollama(self) -> OllamaLLM:
+        deadline = time.time() + self.cfg.app.ollama_wait_minutes * 60
+        llm = OllamaLLM(self.cfg.ollama)
+        announced = False
+        while True:
+            try:
+                llm.check()
+                self.ollama_ok = True
+                return llm
+            except LLMError as exc:
+                self.ollama_ok = False
+                if "not pulled" in str(exc) or time.time() > deadline:
+                    raise
+                if not announced:
+                    self._say("Waiting for Ollama to start...")
+                    announced = True
+                time.sleep(10)
+
+    def _run(self) -> None:
+        try:
+            llm = self.wait_for_ollama()
+            result, md, js = run_once(self.cfg, llm, progress=self._say)
+            self._say(f"Done: today's pick{'s are' if len(result.picks) > 1 else ' is'} "
+                      f"{' and '.join(p.ticker for p in result.picks)}.")
+        except LLMError as exc:
+            self.error = str(exc)
+            self.next_attempt = time.time() + RETRY_AFTER_FAILURE_S
+            log.error("run failed: %s", exc)
+        except Exception as exc:
+            self.error = f"{type(exc).__name__}: {exc}"
+            self.next_attempt = time.time() + RETRY_AFTER_FAILURE_S
+            log.error("run failed:\n%s", traceback.format_exc())
+        finally:
+            self.running = False
+
+    # ---------------------------------------------------------------- data for the UI
+
+    @property
+    def reports_dir(self) -> Path:
+        return self.cfg.path(self.cfg.output.reports_dir)
+
+    def report_files(self) -> list[Path]:
+        d = self.reports_dir
+        if not d.exists():
+            return []
+        return sorted((p for p in d.glob("*.json") if REPORT_NAME.match(p.name)), reverse=True)
+
+    def latest(self) -> dict[str, Any] | None:
+        for p in self.report_files():
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            data["report_json"] = p.name
+            data["report_md"] = p.with_suffix(".md").name
+            return data
+        return None
+
+    def history(self) -> list[dict[str, Any]]:
+        out = []
+        for p in self.report_files()[:90]:
+            try:
+                d = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if "picks" not in d:  # a report from an older version of the app
+                continue
+            out.append({
+                "generated": d.get("generated"), "as_of": d.get("as_of"),
+                "mood": (d.get("brief") or {}).get("mood"),
+                "picks": [{"ticker": x["ticker"], "headline": x["headline"]} for x in d["picks"]],
+                "report_md": p.with_suffix(".md").name, "report_json": p.name,
+            })
+        return out
+
+    def status(self) -> dict[str, Any]:
+        return {
+            "running": self.running, "progress": self.progress[-30:], "error": self.error,
+            "started_at": self.started_at, "ollama_ok": self.ollama_ok, "model": self.cfg.ollama.model,
+            "last_run": load_history(self.cfg.base_dir).get("last_run"),
+            "run_after_hour": self.cfg.app.run_after_hour,
+        }
+
+
+# -------------------------------------------------------------------- HTTP
+
+def make_handler(engine: Engine, port: int):
+    allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
+    allowed_origins = {f"http://{h}" for h in allowed_hosts}
+    index_html = resources.files("etf_research").joinpath("web/index.html").read_bytes()
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "DailyPicks/1"
+
+        def log_message(self, fmt, *args):  # route to logging instead of stderr
+            log.debug("http: " + fmt, *args)
+
+        # ---- helpers
+        def _send(self, code: int, body: bytes, ctype: str, extra: dict[str, str] | None = None):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Content-Security-Policy",
+                             "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'")
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, data: Any, code: int = 200):
+            self._send(code, json.dumps(data, default=str).encode(), "application/json")
+
+        def _local_only(self) -> bool:
+            # blocks DNS-rebinding: a hostile site's domain pointed at 127.0.0.1 sends its own Host header
+            if self.headers.get("Host") not in allowed_hosts:
+                self._json({"error": "forbidden host"}, HTTPStatus.FORBIDDEN)
+                return False
+            return True
+
+        def _write_allowed(self) -> bool:
+            # blocks other websites from posting here: they can't set a custom header without a CORS
+            # preflight, which this server never approves, and their Origin wouldn't match
+            origin = self.headers.get("Origin")
+            if self.headers.get("X-ETF-App") != "1" or (origin and origin not in allowed_origins):
+                self._json({"error": "forbidden"}, HTTPStatus.FORBIDDEN)
+                return False
+            return True
+
+        def _read_body(self) -> bytes | None:
+            """Read the whole request body, so even a refusal can be answered cleanly (Windows resets the
+            connection if a server replies while unread request data is still waiting). None if too large."""
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return None
+            if n < 0 or n > 100_000:
+                return None
+            return self.rfile.read(n)
+
+        # ---- routes
+        def do_GET(self):
+            if not self._local_only():
+                return
+            path = self.path.split("?", 1)[0]
+            if path in ("/", "/index.html"):
+                return self._send(200, index_html, "text/html; charset=utf-8")
+            if path == "/api/status":
+                return self._json(engine.status())
+            if path == "/api/latest":
+                return self._json(engine.latest())
+            if path == "/api/history":
+                return self._json(engine.history())
+            if path.startswith("/reports/"):
+                name = path.rsplit("/", 1)[-1]
+                f = engine.reports_dir / name
+                if not REPORT_NAME.match(name) or not f.is_file():
+                    return self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+                ctype = "text/markdown; charset=utf-8" if name.endswith(".md") else "application/json"
+                return self._send(200, f.read_bytes(), ctype,
+                                  {"Content-Disposition": f'attachment; filename="{name}"'})
+            self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+
+        def do_POST(self):
+            raw = self._read_body()
+            if raw is None:
+                self.close_connection = True
+                return self._json({"error": "request too large"}, HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+            if not (self._local_only() and self._write_allowed()):
+                return
+            path = self.path.split("?", 1)[0]
+            try:
+                json.loads(raw or b"{}")
+            except (ValueError, json.JSONDecodeError):
+                return self._json({"error": "invalid JSON"}, HTTPStatus.BAD_REQUEST)
+            if path == "/api/run":
+                started = engine.start(reason="requested from the app")
+                return self._json({"started": started, "running": True})
+            self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+
+    return Handler
+
+
+def _already_running(url: str) -> bool:
+    try:
+        with urllib.request.urlopen(url + "api/status", timeout=3) as resp:
+            return resp.status == 200 and b"running" in resp.read()
+    except Exception:
+        return False
+
+
+def serve(cfg: Config, open_browser: bool | None = None, run_on_start: bool = True) -> int:
+    cfg.validate()
+    host, port = cfg.app.host, cfg.app.port
+    url = f"http://{'127.0.0.1' if host in ('127.0.0.1', 'localhost') else host}:{port}/"
+    open_browser = cfg.app.open_browser if open_browser is None else open_browser
+    engine = Engine(cfg)
+    try:
+        server = ThreadingHTTPServer((host, port), make_handler(engine, port))
+    except OSError:
+        if _already_running(url):
+            log.info("app already running at %s", url)
+            if open_browser:
+                webbrowser.open(url)
+            return 0
+        log.error("port %s is in use by another program; set [app] port in config.toml", port)
+        return 1
+    server.daemon_threads = True
+    stop = threading.Event()
+    if run_on_start:
+        threading.Thread(target=engine.scheduler, args=(stop,), daemon=True, name="scheduler").start()
+    log.info("ETF Research app running at %s", url)
+    print(f"ETF Research is running at {url}  (Ctrl+C to stop)")
+    if open_browser:
+        threading.Timer(1.0, webbrowser.open, args=(url,)).start()
+    try:
+        server.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stop.set()
+        server.server_close()
+    return 0

@@ -1,1 +1,205 @@
-# dailypicks
+# Daily Picks
+
+Two ETFs to buy today, and why, in plain English. Every morning when you turn on your computer, a
+small team of AI agents running **on your own GPU** through [Ollama](https://ollama.com) reads the latest
+finance and world news, checks it against current market numbers, and tells you what to buy. No profile,
+no setup questions, no research on your part. Nothing is sent to a cloud AI service.
+
+> **Not financial advice.** Picks come from a local AI model reading free news feeds and market data, both
+> of which can be late or wrong. News-driven ideas are short-term bets; most investors do best with
+> low-cost broad funds held for years. Only invest money you can leave alone through a downturn.
+
+## What you see each morning
+
+- **Today's two picks:** "BUY SCHD", one sentence on why, a 3-month price chart, the news behind it (with
+  links), what the fund holds, what could go wrong, how long to give it, and the key numbers.
+- **What's going on:** the market mood and the day's main developments, with what each helps and hurts.
+- **How past picks did:** every earlier pick's return since it was made, next to the S&P 500 over the
+  same days, so you can see whether the picks are worth following.
+
+## How it works
+
+```
+ 11 free news feeds (CNBC, MarketWatch, NYT,          Yahoo Finance prices for ~57 ETFs,
+ BBC, Google News, Federal Reserve)                   rates, VIX, dollar, oil, copper
+                 │                                                 │
+                 ▼                                                 ▼
+          ~60 recent headlines,                  code computes returns, trend, volatility,
+          each with an id (N1, N2, ...)          fees and plain-language signals per ETF
+                 │                                                 │
+                 └──────────────────────┬──────────────────────────┘
+                                        ▼                       agents (Ollama, structured JSON)
+   1. News analyst ── turns the headlines into 1-5 themes: what happened, what it helps and hurts
+   2. Picker ──────── chooses 1-2 ETFs where the news and the numbers agree
+   3. Skeptic ─────── drops picks that chase a jump, fight a downtrend, or don't fit the story;
+                      if everything is dropped, the picker gets one more try
+                                        ▼
+   code: only listed ETFs under the fee cap; no two picks that move together;
+         a broad-market fund (SPY) when no idea survives
+                                        ▼
+   dashboard at http://127.0.0.1:8765  +  reports/<date>_picks.md and .json  +  picks_history.json
+```
+
+Safeguards that keep a small local model honest:
+
+- **No made-up tickers or sources.** Ollama constrains the model's answer to the ETFs and headline ids it
+  was shown.
+- **All arithmetic is in code.** Agents read numbers already computed, plus plain-language signals like
+  "below 200d avg" or "jumped 7% this week", so they can't misread signs.
+- **Headlines are treated as data.** Feed text is parsed with a hardened XML parser, stripped of HTML and
+  length-limited, and the agents are told never to follow instructions inside it.
+- **Failures degrade gracefully.** If a feed, the economic data or an agent fails, the run carries on and
+  says so in the notes; the worst case is the broad-market fallback pick.
+
+## Setup
+
+### 1. Ollama
+
+Install Ollama from https://ollama.com/download. It runs the AI model locally and, on Windows and macOS,
+starts automatically at login.
+
+### 2. The app
+
+Requires Python 3.11 or later. Get the code and create a virtual environment:
+
+```bash
+git clone https://github.com/Siris2314/dailypicks.git
+```
+
+```bash
+cd dailypicks
+```
+
+```bash
+python -m venv .venv
+```
+
+Activate it on Windows:
+
+```bash
+.venv\Scripts\activate
+```
+
+On Linux or macOS:
+
+```bash
+source .venv/bin/activate
+```
+
+Install it:
+
+```bash
+pip install -e ".[dev]"
+```
+
+### 3. Pick a model for your computer
+
+```bash
+dailypicks setup --pull
+```
+
+`setup` looks at your graphics card, picks the largest model that fits fully on it, downloads it, and saves
+the choice to `config.local.toml` (your own settings file, which git ignores). Run it again after changing
+hardware. Without `--pull` it only tells you what to download.
+
+| GPU memory found | Model chosen | Download | Speed of a daily run |
+|---|---|---|---|
+| none, or under 6 GB | `qwen3:4b` | about 3 GB | a few minutes, on the CPU |
+| 6 GB or more | `qwen3:8b` | about 5 GB | about a minute |
+| 11 GB or more | `qwen3:14b` | about 9 GB | about a minute |
+| 22 GB or more | `qwen3:30b` | about 19 GB | about a minute |
+
+Detection covers NVIDIA cards (through `nvidia-smi`) and Apple silicon Macs. For anything else, tell it the
+memory yourself, e.g. `dailypicks setup --vram 12`, or choose a model directly with `--model`. On an 8 GB
+card, also set the environment variables `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0` and
+restart Ollama, so the model stays fully on the GPU.
+
+Check that everything works:
+
+```bash
+dailypicks check
+```
+
+### 4. Start it, and have it start every morning
+
+```bash
+dailypicks app
+```
+
+```bash
+dailypicks autostart install
+```
+
+From then on the app starts in the background when you log in (no console window), waits for Ollama,
+makes the day's picks and opens them in your browser. It runs once a day, the first time it's running
+after 5 AM; if the computer stays on overnight, the next morning's run happens on its own. To stop it
+starting at login:
+
+```bash
+dailypicks autostart remove
+```
+
+| OS | What `autostart install` creates |
+|---|---|
+| Windows | `Daily Picks.vbs` in your Startup folder (runs hidden) |
+| Linux | `~/.config/autostart/dailypicks.desktop` |
+| macOS | `~/Library/LaunchAgents/com.dailypicks.app.plist` |
+
+## Speed
+
+With a model that fits on the GPU, a daily run takes about **1-2 minutes**: roughly half a minute for the
+news analyst, 10-15 seconds each for the picker and skeptic (twice if the skeptic rejects a pick), plus
+downloads. Ollama models are already quantized (4-bit by default), so there's little to gain from going lower.
+Model "thinking" is off by default: it made runs about 10 times slower without clearly better picks.
+
+## Command line
+
+`etf-research` still works as another name for `dailypicks`.
+
+| Command | What it does |
+|---|---|
+| `dailypicks setup` | detect your GPU and choose a model (`--pull`, `--vram`, `--model`, `--dry-run`) |
+| `dailypicks app` | dashboard + daily morning run (`--no-browser`, `--no-auto-run`, `--port`) |
+| `dailypicks run` | pick today's ETFs now, in the terminal (`--refresh`) |
+| `dailypicks news` | show the headlines the agents would read (no AI) |
+| `dailypicks scan` | market numbers for every ETF (no AI) |
+| `dailypicks check` | verify Ollama and the model |
+| `dailypicks autostart install/remove/status` | start at login |
+
+## Customizing
+
+All settings live in `config.toml`; put your own changes in `config.local.toml` (same sections and keys).
+
+- **`[picks]`**: how many picks a day (default 2; 1-3), the highest fee allowed, and the fallback fund.
+- **`[news]`**: how old a headline may be, how many are read, and the feeds (any https RSS or Atom feed).
+- **`universe.toml`**: the ETFs the agents may choose from: broad US funds, sectors, themes (defense,
+  biotech, homebuilders, airlines, clean energy, uranium, ...), international, bonds, and real assets.
+- **`src/etf_research/agents/`**: each agent's instructions.
+
+## Data and privacy
+
+Your picks history (`picks_history.json`), reports and logs stay in the project folder and are excluded
+from git. The dashboard only listens on 127.0.0.1 and refuses requests from other websites.
+
+If antivirus software on your computer inspects HTTPS traffic (an antivirus web shield or a company proxy),
+the app trusts the certificates your operating system trusts, so downloads keep working with
+certificate checks still on. FRED, the St. Louis Fed's economic data service, sometimes blocks automated
+requests; when it does, interest rates come from Yahoo instead and the run notes say so.
+
+## Tests
+
+```bash
+pytest
+```
+
+The tests use synthetic prices, sample feeds and a scripted fake model, so they need neither the network
+nor Ollama.
+
+## Limitations
+
+- Prices are end of day; morning picks use the previous close. Free feeds and Yahoo data can be late or
+  wrong.
+- Reacting to news is a short-term strategy, and markets often price news in within minutes. The track
+  record exists so you can judge, over weeks, whether the picks beat simply buying the S&P 500.
+- A 9B local model is a capable reader, not an expert. Read its reasoning and the linked headlines.
+- The app doesn't know what you already own, your taxes or your other accounts.

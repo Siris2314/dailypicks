@@ -1,0 +1,52 @@
+"""Structured outputs the agents must return. These become JSON schemas Ollama enforces while generating.
+Fields named `ticker` are restricted to the ETFs shown, and `headline_ids` to the headlines shown."""
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class Theme(BaseModel):
+    title: str = Field(description="Short name for the development, e.g. 'Fed signals rate cuts'")
+    explanation: str = Field(description="2-3 plain-English sentences: what happened and why it matters for "
+                                         "investors over the next weeks to months")
+    headline_ids: list[str] = Field(min_length=1, max_length=5, description="Ids of the headlines behind it")
+    helps: list[str] = Field(max_length=4, description="Asset classes, sectors or industries it likely helps")
+    hurts: list[str] = Field(max_length=4, description="Asset classes, sectors or industries it likely hurts")
+    importance: int = Field(ge=1, le=5, description="5 = moves whole markets, 1 = minor")
+
+
+class NewsBrief(BaseModel):
+    mood: Literal["risk_on", "neutral", "risk_off"] = Field(description="Overall investor mood the news suggests")
+    summary: str = Field(description="2-3 plain-English sentences on what's going on in the world and markets")
+    themes: list[Theme] = Field(min_length=1, max_length=5, description="Most market-relevant developments, "
+                                                                        "most important first")
+
+
+class Pick(BaseModel):
+    ticker: str
+    headline: str = Field(description="One short sentence on why to buy THIS fund today, naming what it holds, "
+                                      "e.g. 'Defense companies should benefit from Europe's new military spending'")
+    why_today: str = Field(description="2-3 plain-English sentences: the news behind this pick and what the "
+                                       "ETF's numbers show. No jargon.")
+    what_it_is: str = Field(description="One plain sentence: what this ETF owns")
+    risk: str = Field(description="One plain sentence naming a concrete way this could lose money")
+    horizon: Literal["weeks", "months", "years"] = Field(description="How long the idea needs to play out")
+    conviction: int = Field(ge=1, le=5, description="1 = weak idea, 5 = very strong")
+    headline_ids: list[str] = Field(max_length=4, description="Ids of the headlines behind this pick (may be "
+                                                              "empty for a broad 'steady' pick)")
+
+
+class Picks(BaseModel):
+    picks: list[Pick] = Field(min_length=1, max_length=3)
+
+
+class PickCheck(BaseModel):
+    ticker: str
+    verdict: Literal["keep", "drop"]
+    reason: str = Field(description="One sentence citing the numbers or the news")
+
+
+class SkepticReview(BaseModel):
+    checks: list[PickCheck]

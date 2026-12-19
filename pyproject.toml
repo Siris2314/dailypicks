@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dailypicks"
+version = "0.1.0"
+description = "Two news-driven ETF picks every day, from AI agents running on your own computer (Ollama)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "yfinance>=0.2.54",
+    "pandas>=2.1",
+    "numpy>=1.26",
+    "pydantic>=2.6",
+    "ollama>=0.5",
+    "requests>=2.31",
+    "defusedxml>=0.7",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+dailypicks = "etf_research.cli:main"
+etf-research = "etf_research.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/etf_research"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

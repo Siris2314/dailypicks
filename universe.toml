@@ -1,0 +1,37 @@
+# The ETFs the system is allowed to consider, grouped into asset-class buckets.
+# Each bucket gets its own analyst agent. Add or remove tickers freely (Yahoo Finance symbols).
+# The agents can only ever pick tickers listed here.
+
+[[bucket]]
+key = "us_equity"
+name = "US equity: broad market and factors"
+tickers = ["SPY", "QQQ", "RSP", "IWM", "VTV", "VUG", "MTUM", "QUAL", "USMV", "SCHD"]
+
+[[bucket]]
+key = "us_sectors"
+name = "US equity sectors"
+tickers = ["XLK", "SMH", "XLF", "XLV", "XLE", "XLI", "XLY", "XLP", "XLU", "XLB", "XLC", "XLRE"]
+
+[[bucket]]
+key = "themes"
+name = "Industries and themes that news moves"
+tickers = ["ITA", "XBI", "XHB", "JETS", "ICLN", "URA", "KWEB", "IYT", "IGV", "XOP"]
+
+[[bucket]]
+key = "international"
+name = "International equity"
+tickers = ["VEA", "VWO", "EZU", "EWJ", "INDA", "MCHI", "EWU", "EWZ"]
+
+[[bucket]]
+key = "fixed_income"
+name = "Bonds and cash equivalents"
+tickers = ["SGOV", "SHY", "IEF", "TLT", "AGG", "TIP", "LQD", "HYG", "MUB", "EMB"]
+
+[[bucket]]
+key = "real_assets"
+name = "Real assets and commodities"
+tickers = ["GLD", "SLV", "GDX", "PDBC", "VNQ", "COPX"]
+
+# Shown to the macro agent as a cross-asset dashboard; not necessarily investable picks.
+[benchmarks]
+tickers = ["SPY", "QQQ", "IWM", "VEA", "VWO", "TLT", "IEF", "HYG", "GLD", "PDBC", "VNQ", "UUP"]

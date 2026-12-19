@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Daily Picks</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --surface: #ffffff; --surface-2: #f8f9fb; --border: #e6e8ee; --border-strong: #d5d9e2;
+    --text: #0f1729; --text-2: #4a5468; --text-3: #7a8396;
+    --brand: #1f5eff; --brand-soft: #eaf0ff;
+    --up: #0e8a4f; --up-soft: #e5f6ed; --down: #c8322b; --down-soft: #fdecea;
+    --series-1: #257de0;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 41, .05);
+    --shadow: 0 1px 2px rgba(15, 23, 41, .04), 0 8px 24px -12px rgba(15, 23, 41, .12);
+    --shadow-lg: 0 2px 4px rgba(15, 23, 41, .04), 0 18px 40px -16px rgba(15, 23, 41, .22);
+    --radius: 18px; --radius-sm: 12px;
+    --ease: cubic-bezier(.2, .7, .2, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b0e14; --surface: #131823; --surface-2: #171d2a; --border: #222a39; --border-strong: #2e3849;
+      --text: #eef1f7; --text-2: #aab3c5; --text-3: #7c869a;
+      --brand: #6f97ff; --brand-soft: #1a2440;
+      --up: #3ccb84; --up-soft: #12291e; --down: #ff7b72; --down-soft: #33191a;
+      --series-1: #338ced;
+      --shadow-sm: none; --shadow: 0 1px 0 rgba(255, 255, 255, .02); --shadow-lg: 0 20px 40px -20px rgba(0, 0, 0, .6);
+    }
+  }
+  * { box-sizing: border-box; }
+  .card, .pick, .theme, .fact, .sources li { min-width: 0; overflow-wrap: anywhere; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased;
+         font: 15px/1.6 "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+         font-feature-settings: "cv11", "ss01"; }
+  .num { font-variant-numeric: tabular-nums; }
+  a { color: var(--brand); text-decoration: none; } a:hover { text-decoration: underline; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+  /* top bar */
+  .topbar { position: sticky; top: 0; z-index: 10; backdrop-filter: saturate(160%) blur(12px);
+            background: color-mix(in srgb, var(--bg) 78%, transparent); border-bottom: 1px solid var(--border); }
+  .topbar .wrap { display: flex; align-items: center; gap: 12px; height: 60px; }
+  @media (max-width: 520px) { #status { display: none; } .wrap { padding: 0 16px; } .pick { padding: 18px; } }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -.01em; font-size: 16px; }
+  .logo { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, var(--brand), #7c4dff);
+          display: grid; place-items: center; color: #fff; font-size: 14px; font-weight: 800; }
+  .spacer { flex: 1; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 999px;
+          background: var(--surface); border: 1px solid var(--border); font-size: 13px; color: var(--text-2); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--up); box-shadow: 0 0 0 3px var(--up-soft); }
+  .pill.working .dot { background: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); animation: pulse 1.2s ease-in-out infinite; }
+  .pill.error .dot { background: var(--down); box-shadow: 0 0 0 3px var(--down-soft); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .btn { height: 36px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface);
+         color: var(--text); font: inherit; font-weight: 600; font-size: 14px; cursor: pointer;
+         transition: transform .15s var(--ease), box-shadow .15s var(--ease), background .15s; }
+  .btn:hover:not(:disabled) { box-shadow: var(--shadow); transform: translateY(-1px); }
+  .btn:disabled { opacity: .5; cursor: default; }
+
+  /* hero */
+  .hero { padding: 40px 0 24px; }
+  .eyebrow { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+  .hero h1 { font-size: clamp(30px, 4.2vw, 44px); line-height: 1.1; letter-spacing: -.025em; margin: 8px 0 12px; font-weight: 750; }
+  .hero p { margin: 0; max-width: 760px; color: var(--text-2); font-size: 17px; }
+  .meta { margin-top: 14px; font-size: 13px; color: var(--text-3); display: flex; gap: 14px; flex-wrap: wrap; }
+  .mood { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 12px; padding: 3px 10px;
+          border-radius: 999px; text-transform: uppercase; letter-spacing: .04em; vertical-align: 3px; margin-right: 8px; }
+  .mood.risk_on { background: var(--up-soft); color: var(--up); }
+  .mood.risk_off { background: var(--down-soft); color: var(--down); }
+  .mood.neutral { background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
+
+  /* pick cards */
+  .picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 20px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .pick { padding: 24px; display: flex; flex-direction: column; gap: 16px;
+          transition: transform .25s var(--ease), box-shadow .25s var(--ease); }
+  .pick:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+  .pick-top { display: flex; align-items: center; gap: 8px; }
+  .rank { font-size: 12px; font-weight: 700; color: var(--text-3); letter-spacing: .06em; }
+  .buy { font-size: 11px; font-weight: 800; letter-spacing: .08em; color: var(--up); background: var(--up-soft);
+         padding: 3px 9px; border-radius: 6px; }
+  .basis { margin-left: auto; font-size: 12px; color: var(--text-3); }
+  .ticker-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .ticker { font-size: clamp(32px, 7vw, 40px); font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+  .price { text-align: right; }
+  .price .v { font-size: 22px; font-weight: 700; }
+  .price .d { font-size: 13px; font-weight: 600; }
+  .fund { color: var(--text-3); font-size: 14px; margin-top: -10px; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  .chart { position: relative; height: 84px; margin: 0 -4px; }
+  .chart svg { width: 100%; height: 100%; display: block; overflow: visible; cursor: crosshair; }
+  .chart .tip { position: absolute; top: -6px; transform: translate(-50%, -100%); pointer-events: none;
+                background: var(--text); color: var(--bg); font-size: 12px; font-weight: 600; padding: 4px 8px;
+                border-radius: 6px; white-space: nowrap; opacity: 0; transition: opacity .12s; }
+  .chart-cap { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-3); margin-top: -8px; }
+  .pick h3 { margin: 0; font-size: 18px; line-height: 1.4; font-weight: 650; letter-spacing: -.01em; }
+  .pick .why { margin: 0; color: var(--text-2); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+  .stat { padding: 10px 12px; background: var(--surface-2); }
+  .stat + .stat { border-left: 1px solid var(--border); }
+  .stat:nth-child(n+4) { border-top: 1px solid var(--border); }
+  .stat:nth-child(4) { border-left: 0; }
+  .stat .k { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); }
+  .stat .v { font-size: 15px; font-weight: 650; margin-top: 2px; }
+  .meter { display: inline-flex; gap: 3px; vertical-align: 1px; }
+  .meter i { width: 14px; height: 6px; border-radius: 3px; background: var(--border-strong); }
+  .meter i.on { background: var(--brand); }
+  .facts { display: grid; gap: 10px; }
+  .fact { padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border); }
+  .fact .k { font-size: 12px; font-weight: 650; color: var(--text-3); margin-bottom: 2px; }
+  .fact.risk { border-left: 3px solid var(--down); }
+  .sources { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 14px; }
+  .sources li { display: flex; gap: 10px; align-items: baseline; }
+  .src { flex: none; font-size: 11px; font-weight: 700; color: var(--text-3); background: var(--surface-2);
+         border: 1px solid var(--border); border-radius: 6px; padding: 1px 7px; }
+  .sources a { color: var(--text); } .sources a:hover { color: var(--brand); }
+
+  /* sections */
+  section.block { margin-top: 48px; }
+  .sec-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 16px; }
+  .sec-head h2 { margin: 0; font-size: 22px; letter-spacing: -.015em; }
+  .sec-head span { color: var(--text-3); font-size: 14px; }
+  .themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px; }
+  .theme { padding: 20px; transition: transform .25s var(--ease), box-shadow .25s var(--ease); }
+  .theme:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+  .theme h4 { margin: 0 0 6px; font-size: 16px; letter-spacing: -.01em; }
+  .theme p { margin: 0 0 12px; color: var(--text-2); font-size: 14px; }
+  .imp { float: right; margin-left: 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
+  .chip.helps { background: var(--up-soft); color: var(--up); }
+  .chip.hurts { background: var(--down-soft); color: var(--down); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 16px; margin-bottom: 16px; }
+  .tile { padding: 18px 20px; }
+  .tile .k { font-size: 13px; color: var(--text-3); font-weight: 600; }
+  .tile .v { font-size: 32px; font-weight: 750; letter-spacing: -.02em; margin-top: 4px; }
+  .tile .s { font-size: 13px; color: var(--text-3); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 12px; color: var(--text-3); font-weight: 650; text-transform: uppercase; letter-spacing: .05em; background: var(--surface-2); }
+  td.r, th.r { text-align: right; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr { transition: background .15s; } tbody tr:hover { background: var(--surface-2); }
+  .table-card { overflow-x: auto; }
+  .empty { padding: 28px; text-align: center; color: var(--text-3); }
+  .empty b { display: block; color: var(--text); font-size: 16px; margin-bottom: 4px; }
+
+  /* details */
+  details.more { padding: 0; }
+  details.more summary { list-style: none; cursor: pointer; padding: 18px 22px; font-weight: 650; display: flex; align-items: center; gap: 10px; }
+  details.more summary::-webkit-details-marker { display: none; }
+  details.more summary::after { content: ""; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--text-3);
+                                border-bottom: 2px solid var(--text-3); transform: rotate(45deg); transition: transform .25s var(--ease); }
+  details.more[open] summary::after { transform: rotate(-135deg); }
+  .more-body { padding: 0 22px 22px; color: var(--text-2); font-size: 14px; }
+  .more-body h5 { margin: 18px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); }
+  .more-body ul { margin: 0; padding-left: 18px; } .more-body li { margin: 4px 0; }
+
+  /* running + states */
+  .runner { padding: 22px 24px; margin-bottom: 20px; }
+  .steps { display: flex; gap: 8px; margin: 14px 0 6px; flex-wrap: wrap; }
+  .step { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-3);
+          padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); transition: all .3s var(--ease); }
+  .step.done { color: var(--up); border-color: transparent; background: var(--up-soft); }
+  .step.active { color: var(--brand); border-color: var(--brand); background: var(--brand-soft); }
+  .step.active::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--brand); animation: pulse 1s infinite; }
+  .log { font-size: 12px; color: var(--text-3); margin: 8px 0 0; padding: 0; list-style: none; }
+  .alert { padding: 16px 20px; border-radius: var(--radius-sm); background: var(--down-soft); color: var(--text); margin-bottom: 20px; border: 1px solid transparent; }
+  .skel { position: relative; overflow: hidden; background: var(--surface-2); border-radius: 8px; }
+  .skel::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+                 background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 70%, transparent), transparent);
+                 animation: shimmer 1.4s infinite; }
+  @keyframes shimmer { to { transform: translateX(100%); } }
+  /* visible by default; the animation only adds an entrance (fill-mode backwards covers the delay) */
+  .reveal { animation: in .5s var(--ease) backwards; }
+  @keyframes in { from { opacity: 0; transform: translateY(10px); } }
+  footer { margin: 56px 0 40px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-3); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  [hidden] { display: none !important; }
+  @media (max-width: 640px) { .stats { grid-template-columns: repeat(2, 1fr); }
+    .stat:nth-child(n) { border-left: 0; border-top: 1px solid var(--border); } .stat:nth-child(-n+2) { border-top: 0; }
+    .stat:nth-child(even) { border-left: 1px solid var(--border); } }
+  @media (prefers-reduced-motion: reduce) { *, *::after, *::before { animation: none !important; transition: none !important; }
+    html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap">
+    <div class="brand"><div class="logo" aria-hidden="true">D</div>Daily Picks</div>
+    <div class="spacer"></div>
+    <span class="pill" id="status"><span class="dot"></span><span id="status-text">Loading…</span></span>
+    <button class="btn" id="run">Refresh picks</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <div class="eyebrow" id="today-date"></div>
+    <h1 id="title">Today's two picks</h1>
+    <p id="summary"></p>
+    <div class="meta" id="meta"></div>
+  </div>
+
+  <div id="error" class="alert" hidden></div>
+
+  <div id="runner" class="card runner" hidden>
+    <strong>Reading the news and choosing today's picks</strong>
+    <div class="steps" id="steps"></div>
+    <ul class="log" id="log"></ul>
+  </div>
+
+  <div class="picks" id="picks"></div>
+
+  <section class="block" id="market" hidden>
+    <div class="sec-head"><h2>The market in 30 seconds</h2><span id="themes-sub"></span></div>
+    <div class="themes" id="themes"></div>
+  </section>
+
+  <section class="block" id="record" hidden>
+    <div class="sec-head"><h2>How past picks did</h2><span>Each pick vs. the S&amp;P 500 over the same days</span></div>
+    <div id="track"></div>
+  </section>
+
+  <section class="block" id="details" hidden>
+    <details class="card more"><summary>Behind the scenes</summary><div class="more-body" id="more"></div></details>
+  </section>
+
+  <footer>
+    <strong>Not financial advice.</strong> Picks are made automatically by an AI model running on your computer, from free
+    news feeds and market data that can be late or wrong. News-driven ideas are short-term bets; most investors do best
+    with low-cost broad funds held for years. Only invest money you can leave alone through a downturn.
+  </footer>
+</main>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct = (v, d = 1) => v == null ? "—" : `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(d)}%`;
+const usd = (v) => v == null ? "—" : "$" + Number(v).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const tone = (v) => v == null ? "" : v >= 0 ? "up" : "down";
+const nice = (s) => String(s ?? "").replace(/_/g, " ");
+const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? u : null;
+const HORIZON = {weeks: "Weeks", months: "Months", years: "Years"};
+const BASIS = {news: "From today's news", market: "Fits today's market", numbers: "By the numbers", default: "Steady default"};
+const STEPS = [["Prices", /Downloading prices/], ["Economy", /economic data/], ["News", /Reading the news/],
+               ["Analyst", /News analyst/], ["Picker", /Picker/], ["Skeptic", /Skeptic/], ["Done", /^Done/]];
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json", "X-ETF-App": "1"},
+                                          body: JSON.stringify(body)};
+  const r = await fetch(path, opts);
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+$("#today-date").textContent = new Date().toLocaleDateString(undefined, {weekday: "long", month: "long", day: "numeric", year: "numeric"});
+$("#run").onclick = async () => { try { await api("/api/run", {}); } catch (e) { alert(e.message); } poll(); };
+
+// ---------------------------------------------------------------- skeleton while the first load happens
+function skeleton() {
+  $("#picks").innerHTML = [0, 1].map(() => `<div class="card pick">
+    <div class="skel" style="height:14px;width:40%"></div><div class="skel" style="height:40px;width:35%"></div>
+    <div class="skel" style="height:84px"></div><div class="skel" style="height:18px;width:90%"></div>
+    <div class="skel" style="height:56px"></div><div class="skel" style="height:110px"></div></div>`).join("");
+}
+skeleton();
+
+// ---------------------------------------------------------------- status polling
+let lastReport, timer;
+async function poll() {
+  clearTimeout(timer);
+  let st;
+  try { st = await api("/api/status"); } catch { timer = setTimeout(poll, 5000); return; }
+  const pill = $("#status");
+  pill.className = "pill" + (st.running ? " working" : st.error ? " error" : "");
+  $("#status-text").textContent = st.running ? "Working…" : st.error ? "Last run failed" :
+      st.last_run ? `Updated ${new Date(st.last_run.date + "T12:00").toLocaleDateString(undefined, {month: "short", day: "numeric"})}` : "No picks yet";
+  $("#run").disabled = st.running;
+  $("#runner").hidden = !st.running;
+  if (st.running) renderSteps(st.progress);
+  const err = $("#error");
+  err.hidden = !st.error || st.running;
+  if (st.error) err.innerHTML = `<strong>The last run didn't finish.</strong> ${esc(st.error)}<br>
+     <span style="color:var(--text-2)">Check that Ollama is running and the model is installed
+     (<code>ollama pull ${esc(st.model)}</code>). The app tries again in 30 minutes.</span>`;
+  const latest = st.last_run ? st.last_run.report : null;
+  if (!st.running && latest !== lastReport) await loadLatest();
+  if (lastReport === null && !st.running) {
+    $("#picks").innerHTML = `<div class="card empty" style="grid-column:1/-1"><b>No picks yet</b>
+      Picks are made automatically each morning. Press “Refresh picks” to start now.</div>`;
+  }
+  document.title = st.running ? "Working… · Daily Picks" : "Daily Picks";
+  timer = setTimeout(poll, st.running ? 1500 : 30000);
+}
+
+function renderSteps(progress) {
+  const msgs = progress.map(p => p.message);
+  let reached = -1;
+  STEPS.forEach(([, re], i) => { if (msgs.some(m => re.test(m))) reached = i; });
+  $("#steps").innerHTML = STEPS.map(([name], i) =>
+    `<span class="step ${i < reached ? "done" : i === reached ? "active" : ""}">${i < reached ? "✓ " : ""}${name}</span>`).join("");
+  $("#log").innerHTML = progress.slice(-2).map(p => `<li>${esc(p.time)} · ${esc(p.message)}</li>`).join("");
+}
+
+async function loadLatest() {
+  const r = await api("/api/latest");
+  if (!r || !r.picks) { lastReport = null; return; }
+  lastReport = r.report_json;
+  render(r);
+}
+
+// ---------------------------------------------------------------- sparkline with hover readout
+function sparkline(points, label) {
+  if (!points || points.length < 2) return "";
+  const W = 600, H = 84, P = 6;
+  const ys = points.map(p => p[1]);
+  const min = Math.min(...ys), max = Math.max(...ys), span = max - min || 1;
+  const x = i => P + (i / (points.length - 1)) * (W - 2 * P);
+  const y = v => P + (1 - (v - min) / span) * (H - 2 * P);
+  const line = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
+  const area = `${line}L${x(points.length - 1).toFixed(1)},${H}L${x(0).toFixed(1)},${H}Z`;
+  const id = "g" + Math.random().toString(36).slice(2, 8);
+  const first = points[0], last = points[points.length - 1];
+  const aria = `${label}: price over the last 3 months, from ${usd(first[1])} on ${first[0]} to ${usd(last[1])} on ${last[0]}`;
+  return `<div class="chart" data-points='${esc(JSON.stringify(points))}'>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(aria)}">
+      <defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0" stop-color="var(--series-1)" stop-opacity=".18"/><stop offset="1" stop-color="var(--series-1)" stop-opacity="0"/></linearGradient></defs>
+      <path d="${area}" fill="url(#${id})"/>
+      <path d="${line}" fill="none" stroke="var(--series-1)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>
+      <line class="xh" y1="0" y2="${H}" stroke="var(--text-3)" stroke-width="1" vector-effect="non-scaling-stroke" stroke-dasharray="3 3" opacity="0"/>
+      <circle class="pt" r="4" fill="var(--series-1)" stroke="var(--surface)" stroke-width="2" vector-effect="non-scaling-stroke" opacity="0"/>
+    </svg><div class="tip"></div></div>
+    <div class="chart-cap"><span>${esc(new Date(first[0] + "T12:00").toLocaleDateString(undefined, {month: "short", day: "numeric"}))}</span>
+      <span>3-month change <b class="${tone(last[1] / first[1] - 1)}">${pct(last[1] / first[1] - 1)}</b></span>
+      <span>${esc(new Date(last[0] + "T12:00").toLocaleDateString(undefined, {month: "short", day: "numeric"}))}</span></div>`;
+}
+
+function wireCharts() {
+  document.querySelectorAll(".chart").forEach(el => {
+    const pts = JSON.parse(el.dataset.points);
+    const svg = el.querySelector("svg"), xh = el.querySelector(".xh"), pt = el.querySelector(".pt"), tip = el.querySelector(".tip");
+    const ys = pts.map(p => p[1]), min = Math.min(...ys), max = Math.max(...ys), span = max - min || 1;
+    const move = (ev) => {
+      const r = svg.getBoundingClientRect();
+      const frac = Math.min(1, Math.max(0, (ev.clientX - r.left - r.width * 0.01) / (r.width * 0.98)));
+      const i = Math.round(frac * (pts.length - 1));
+      const vx = 6 + (i / (pts.length - 1)) * 588, vy = 6 + (1 - (pts[i][1] - min) / span) * 72;
+      xh.setAttribute("x1", vx); xh.setAttribute("x2", vx); xh.setAttribute("opacity", ".6");
+      pt.setAttribute("cx", vx); pt.setAttribute("cy", vy); pt.setAttribute("opacity", "1");
+      tip.style.left = `${(vx / 600) * 100}%`; tip.style.opacity = "1";
+      tip.textContent = `${new Date(pts[i][0] + "T12:00").toLocaleDateString(undefined, {month: "short", day: "numeric"})} · ${usd(pts[i][1])}`;
+    };
+    const leave = () => { xh.setAttribute("opacity", "0"); pt.setAttribute("opacity", "0"); tip.style.opacity = "0"; };
+    svg.addEventListener("pointermove", move); svg.addEventListener("pointerleave", leave);
+  });
+}
+
+// ---------------------------------------------------------------- render
+const meter = (n) => `<span class="meter" aria-label="${n} out of 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= n ? "on" : ""}"></i>`).join("")}</span>`;
+
+function render(r) {
+  const hl = Object.fromEntries(r.headlines.map(h => [h.id, h]));
+  const n = r.picks.length;
+  $("#title").textContent = n === 1 ? "Today's pick" : `Today's ${n === 2 ? "two" : n} picks`;
+  const b = r.brief;
+  $("#summary").innerHTML = b ? `<span class="mood ${esc(b.mood)}">${esc(nice(b.mood))}</span>${esc(b.summary)}` :
+      "Today's picks are based on market numbers; the news couldn't be read.";
+  const when = new Date(r.generated).toLocaleString(undefined, {weekday: "short", hour: "numeric", minute: "2-digit"});
+  $("#meta").innerHTML = `<span>Picked ${esc(when)}</span><span>Prices as of ${esc(r.as_of)}</span>
+      <span>${r.headlines.length} headlines read</span><span>Model ${esc(r.model)}</span>`;
+
+  $("#picks").innerHTML = r.picks.map((p, i) => {
+    const m = p.numbers || {};
+    const src = p.headline_ids.map(id => hl[id]).filter(Boolean).map(h => {
+      const u = safeUrl(h.link);
+      return `<li><span class="src">${esc(h.source)}</span>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(h.title)}</a>` : esc(h.title)}</li>`;
+    }).join("");
+    return `<article class="card pick reveal" style="animation-delay:${i * 90}ms">
+      <div class="pick-top"><span class="rank">PICK ${String(i + 1).padStart(2, "0")}</span><span class="buy">BUY</span>
+        <span class="basis">${esc(BASIS[p.basis] || "")}</span></div>
+      <div class="ticker-row"><div class="ticker">${esc(p.ticker)}</div>
+        <div class="price num"><div class="v">${usd(p.price)}</div><div class="d ${tone(m.ret_1w)}">${pct(m.ret_1w)} this week</div></div></div>
+      <div class="fund">${esc(p.name)}</div>
+      ${sparkline(p.chart, p.ticker)}
+      <h3>${esc(p.headline)}</h3>
+      <p class="why">${esc(p.why_today)}</p>
+      <div class="stats num">
+        <div class="stat"><div class="k">1 month</div><div class="v ${tone(m.ret_1m)}">${pct(m.ret_1m)}</div></div>
+        <div class="stat"><div class="k">1 year</div><div class="v ${tone(m.ret_12m)}">${pct(m.ret_12m)}</div></div>
+        <div class="stat"><div class="k">Yearly fee</div><div class="v">${m.expense_pct == null ? "—" : m.expense_pct.toFixed(2) + "%"}</div></div>
+        <div class="stat"><div class="k">Hold for</div><div class="v">${esc(HORIZON[p.horizon] || p.horizon)}</div></div>
+        <div class="stat"><div class="k">Yield</div><div class="v">${m.yield_pct == null ? "—" : m.yield_pct.toFixed(1) + "%"}</div></div>
+        <div class="stat"><div class="k">Conviction</div><div class="v">${meter(p.conviction)}</div></div>
+      </div>
+      <div class="facts">
+        <div class="fact"><div class="k">What it is</div>${esc(p.what_it_is)}</div>
+        <div class="fact risk"><div class="k">What could go wrong</div>${esc(p.risk)}</div>
+      </div>
+      ${src ? `<ul class="sources">${src}</ul>` : ""}
+    </article>`;
+  }).join("");
+  wireCharts();
+
+  $("#market").hidden = !b;
+  if (b) {
+    $("#themes-sub").textContent = `${b.themes.length} things moving markets`;
+    $("#themes").innerHTML = b.themes.map((t, i) => `<div class="card theme reveal" style="animation-delay:${120 + i * 60}ms">
+      <span class="imp">${meter(t.importance)}</span><h4>${esc(t.title)}</h4><p>${esc(t.explanation)}</p>
+      <div class="chips">${t.helps.map(x => `<span class="chip helps">▲ ${esc(x)}</span>`).join("")}${t.hurts.map(x => `<span class="chip hurts">▼ ${esc(x)}</span>`).join("")}</div></div>`).join("");
+  }
+
+  $("#record").hidden = false;
+  const s = r.track_summary;
+  $("#track").innerHTML = !s.count
+    ? `<div class="card empty"><b>Your track record starts tomorrow</b>Each pick's return will be compared with the S&amp;P 500 over the same days.</div>`
+    : `<div class="tiles num">
+        <div class="card tile"><div class="k">Average pick</div><div class="v ${tone(s.avg_ret)}">${pct(s.avg_ret)}</div><div class="s">since it was picked</div></div>
+        <div class="card tile"><div class="k">S&amp;P 500, same days</div><div class="v ${tone(s.avg_spy)}">${pct(s.avg_spy)}</div><div class="s">what buying SPY would have done</div></div>
+        <div class="card tile"><div class="k">Beat the S&amp;P 500</div><div class="v">${Math.round(s.beat_rate * 100)}%</div><div class="s">of ${s.count} past picks</div></div>
+      </div>
+      <div class="card table-card"><table class="num"><thead><tr><th>Picked</th><th>ETF</th><th class="r">Since</th><th class="r">S&amp;P 500</th><th>Idea</th></tr></thead><tbody>
+      ${r.track.slice(0, 40).map(t => `<tr><td>${esc(new Date(t.date + "T12:00").toLocaleDateString(undefined, {month: "short", day: "numeric"}))}</td>
+        <td><strong>${esc(t.ticker)}</strong></td><td class="r ${tone(t.ret)}">${pct(t.ret)}</td><td class="r ${tone(t.spy_ret)}">${pct(t.spy_ret)}</td>
+        <td style="color:var(--text-2)">${esc(t.headline)}</td></tr>`).join("")}</tbody></table></div>`;
+
+  $("#details").hidden = false;
+  let m = "";
+  if (r.dropped.length) m += `<h5>Ideas the skeptic rejected</h5><ul>${r.dropped.map(d =>
+    `<li><strong>${esc(d.ticker)}</strong>: ${esc(d.idea)} <em>Rejected:</em> ${esc(d.reason)}</li>`).join("")}</ul>`;
+  if (r.notes.length) m += `<h5>Notes</h5><ul>${r.notes.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  if (r.signals.length) m += `<h5>Market signals</h5><ul>${r.signals.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  m += `<h5>All ${r.headlines.length} headlines read</h5><ul>${r.headlines.map(h => {
+    const u = safeUrl(h.link);
+    return `<li>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(h.title)}</a>` : esc(h.title)} <span style="color:var(--text-3)">· ${esc(h.source)}</span></li>`; }).join("")}</ul>`;
+  m += `<h5>Reports</h5><a href="/reports/${encodeURIComponent(r.report_md)}">Markdown</a> · <a href="/reports/${encodeURIComponent(r.report_json)}">JSON</a> · run took ${Math.round(r.seconds)}s`;
+  $("#more").innerHTML = m;
+}
+
+poll();
+</script>
+</body>
+</html>
