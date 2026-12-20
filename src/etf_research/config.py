@@ -34,7 +34,8 @@ class OllamaConfig:
     timeout_seconds: float = 900
     max_retries: int = 2
     max_output_tokens: int = 8192
-    keep_alive: str = "15m"
+    keep_alive: str = "5m"
+    unload_after_run: bool = True
 
 
 @dataclass

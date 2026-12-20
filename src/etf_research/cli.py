@@ -64,6 +64,9 @@ def cmd_run(cfg: Config, args) -> int:
     except (LLMError, ValueError) as exc:
         _say(f"Run failed: {exc}")
         return 1
+    finally:
+        if cfg.ollama.unload_after_run:
+            llm.unload()
     if result.brief:
         print(f"\n{result.brief.summary}")
     for p in result.picks:
@@ -165,6 +168,9 @@ def cmd_check(cfg: Config, args) -> int:
     except LLMError as exc:
         _say(f"Problem: {exc}")
         return 1
+    finally:
+        if cfg.ollama.unload_after_run:
+            llm.unload()
 
 
 def cmd_autostart(cfg: Config, args) -> int:

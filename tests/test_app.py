@@ -133,3 +133,47 @@ def test_autostart_replaces_the_pre_rename_entry(tmp_path, monkeypatch):
     cfg_file.write_text("")
     new = autostart.install(cfg_file)
     assert new.name == "dailypicks.desktop" and new.exists() and not old.exists()
+
+
+class _FakeLLM:
+    def __init__(self):
+        self.unloaded = 0
+
+    def unload(self):
+        self.unloaded += 1
+        return True
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_run_frees_gpu_memory_afterwards(cfg, monkeypatch, fails):
+    import etf_research.app as app_mod
+
+    llm = _FakeLLM()
+    engine = Engine(cfg)
+    monkeypatch.setattr(engine, "wait_for_ollama", lambda: llm)
+
+    def fake_run_once(cfg_, llm_, progress):
+        if fails:
+            raise RuntimeError("boom")
+        return type("R", (), {"picks": [type("P", (), {"ticker": "SPY"})()]})(), None, None
+
+    monkeypatch.setattr(app_mod, "run_once", fake_run_once)
+    engine.running = True
+    engine._run()
+    assert llm.unloaded == 1 and engine.running is False
+    assert any(p["message"] == "Freed the GPU memory." for p in engine.progress)
+    cfg.ollama.unload_after_run = False
+    engine._run()
+    assert llm.unloaded == 1, "the setting turns it off"
+
+
+def test_unload_asks_ollama_to_drop_the_model():
+    from etf_research.config import OllamaConfig
+    from etf_research.llm import OllamaLLM
+
+    llm = OllamaLLM(OllamaConfig(model="qwen3:8b"))
+    calls = []
+    llm.client = type("C", (), {"generate": lambda self, **kw: calls.append(kw)})()
+    assert llm.unload() and calls == [{"model": "qwen3:8b", "prompt": "", "keep_alive": 0}]
+    llm.client = type("C", (), {"generate": lambda self, **kw: (_ for _ in ()).throw(ConnectionError())})()
+    assert llm.unload() is False

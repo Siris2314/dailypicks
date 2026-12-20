@@ -12,7 +12,8 @@ think = false            # reasoning before answering: about 10x slower, with no
 timeout_seconds = 900
 max_retries = 2          # re-asks when the model returns invalid JSON
 max_output_tokens = 8192 # cap per answer, so a model stuck repeating itself can't stall a run
-keep_alive = "15m"
+keep_alive = "5m"         # keep the model loaded between a run's agent calls
+unload_after_run = true  # free the GPU memory as soon as each run finishes
 
 [data]
 universe_file = "universe.toml"

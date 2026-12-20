@@ -138,6 +138,16 @@ class OllamaLLM:
                            f"Installed models: {', '.join(sorted(names)) or 'none'}")
         return want
 
+    def unload(self) -> bool:
+        """Ask Ollama to drop the model from GPU memory now, instead of keeping it loaded for keep_alive."""
+        try:
+            self.client.generate(model=self.cfg.model, prompt="", keep_alive=0)
+            log.info("unloaded %s from GPU memory", self.cfg.model)
+            return True
+        except Exception as exc:  # Ollama not running or model never loaded: nothing to free
+            log.info("couldn't unload %s: %s", self.cfg.model, exc)
+            return False
+
     def _chat(self, messages: list[dict], fmt: dict) -> Any:
         kwargs: dict[str, Any] = dict(
             model=self.cfg.model, messages=messages, format=fmt, keep_alive=self.cfg.keep_alive,

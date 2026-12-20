@@ -92,6 +92,7 @@ class Engine:
                 time.sleep(10)
 
     def _run(self) -> None:
+        llm = None
         try:
             llm = self.wait_for_ollama()
             result, md, js = run_once(self.cfg, llm, progress=self._say)
@@ -106,6 +107,9 @@ class Engine:
             self.next_attempt = time.time() + RETRY_AFTER_FAILURE_S
             log.error("run failed:\n%s", traceback.format_exc())
         finally:
+            if llm is not None and self.cfg.ollama.unload_after_run:
+                if llm.unload():
+                    self._say("Freed the GPU memory.")
             self.running = False
 
     # ---------------------------------------------------------------- data for the UI
