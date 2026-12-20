@@ -97,3 +97,13 @@ def test_yahoo_rates_signal_when_fred_is_missing():
                                      Indicator("13-week T-bill yield (%)", "", 3.6, "2026-12-18")])
     assert snap.risk_free_rate == pytest.approx(0.036)
     assert any("positively sloped at +0.60 pp" in s for s in derive_signals(snap, None, []))
+
+
+def test_picks_wait_for_a_trading_day_before_counting():
+    h = record_picks({"picks": [], "last_run": None}, date(2026, 12, 19), "2026-12-18",
+                     [{"ticker": "GLD", "price": 100.0, "headline": "x", "conviction": 3, "horizon": "months"}],
+                     500.0, "a.json")
+    rows, summary = track_record(h, {"GLD": 100.0}, 500.0, date(2026, 12, 20), as_of="2026-12-18")
+    assert rows == [] and summary == {"count": 0, "pending": 1}, "weekend: no new prices, nothing to score yet"
+    rows, summary = track_record(h, {"GLD": 103.0}, 505.0, date(2026, 12, 22), as_of="2026-12-21")
+    assert summary["count"] == 1 and summary["pending"] == 0 and rows[0].beat is True

@@ -124,6 +124,8 @@ def test_track_record_uses_history(cfg, bundle, headlines):
     hist = record_picks({"picks": [], "last_run": None}, date(2026, 12, 18), first.as_of,
                         [asdict(p) for p in first.picks], first.spy_price, "x.json")
     hist["picks"][0]["price"] *= 0.9          # pretend GLD was 10% cheaper when picked
+    for p in hist["picks"]:
+        p["as_of"] = "2025-01-02"             # picked on an earlier trading day than today's prices
     llm = FakeLLM()
     r = run_picks(cfg, llm, data=bundle, headlines=headlines, history=hist, today=TODAY)
     gld = next(t for t in r.track if t.ticker == "GLD")
@@ -165,3 +167,18 @@ def test_name_only_headline_and_uncited_pick_are_fixed(cfg, bundle, headlines):
     assert r.picks[0].headline == "Gold tends to rise when rates fall."
     assert r.picks[0].why_today == "It is up this year.", "the headline isn't repeated in the explanation"
     assert r.picks[0].basis == "market" and r.picks[1].basis == "news"
+
+
+def test_picks_avoid_duplicating_what_you_own(cfg, bundle, headlines, monkeypatch):
+    from etf_research.holdings import Holdings, Position
+    import etf_research.portfolio as portfolio
+
+    bundle.market.prices["GLD"] = bundle.market.prices["QQQ"] * 1.0001   # GLD now moves exactly like QQQ
+    monkeypatch.setattr(portfolio, "full_check", lambda cfg, llm, h, prices: {"report": {"total": 1000.0}})
+    llm = FakeLLM(choose=["GLD", "TLT", "IEF"])
+    h = Holdings([Position("QQQ", value=1000.0)])
+    r = run_picks(cfg, llm, data=bundle, headlines=headlines, holdings=h, today=TODAY)
+    assert "GLD" not in [p.ticker for p in r.picks] and len(r.picks) == 2
+    assert any(d["ticker"] == "GLD" and "you already own" in d["reason"] for d in r.dropped)
+    assert "What the investor already owns" in llm.prompts["picker"][0] and "QQQ" in llm.prompts["picker"][0]
+    assert r.portfolio == {"report": {"total": 1000.0}}

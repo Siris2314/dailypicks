@@ -69,11 +69,16 @@ class TrackRow:
 
 
 def track_record(history: dict[str, Any], prices_now: dict[str, float], spy_now: float | None,
-                 today: date) -> tuple[list[TrackRow], dict[str, Any]]:
-    """Return since each pick (excluding today's) vs. the S&P 500 over the same period, newest first."""
+                 today: date, as_of: str | None = None) -> tuple[list[TrackRow], dict[str, Any]]:
+    """Return since each pick vs. the S&P 500 over the same period, newest first. A pick counts once there has
+    been at least one trading day since it was made (prices as of a later date); until then it's pending."""
     rows: list[TrackRow] = []
+    pending = 0
     for p in sorted(history["picks"], key=lambda x: x["date"], reverse=True):
         if p["date"] >= today.isoformat():
+            continue
+        if as_of and p.get("as_of") and p["as_of"] >= as_of:
+            pending += 1
             continue
         now = prices_now.get(p["ticker"])
         ret = now / p["price"] - 1 if now and p.get("price") else None
@@ -81,7 +86,7 @@ def track_record(history: dict[str, Any], prices_now: dict[str, float], spy_now:
         beat = None if ret is None or spy is None else ret > spy
         rows.append(TrackRow(p["date"], p["ticker"], p.get("headline", ""), p["price"], now, ret, spy, beat))
     scored = [r for r in rows if r.ret is not None and r.spy_ret is not None]
-    summary: dict[str, Any] = {"count": len(scored)}
+    summary: dict[str, Any] = {"count": len(scored), "pending": pending}
     if scored:
         summary.update(
             avg_ret=sum(r.ret for r in scored) / len(scored),

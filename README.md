@@ -17,6 +17,30 @@ no setup questions, no research on your part. Nothing is sent to a cloud AI serv
 - **How past picks did:** every earlier pick's return since it was made, next to the S&P 500 over the
   same days, so you can see whether the picks are worth following.
 
+## Your holdings and the overlap check
+
+Import what you own, and a fourth agent checks it for hidden overlap:
+
+- **Near-duplicate funds**, e.g. VOO and VTI (or VTI and VTSAX), which move together almost perfectly.
+- **Heavy overlap**, e.g. VOO and QQQ, which share many of the same companies.
+- **The same company owned several times over**: Apple held directly and through three funds, say.
+- **Too much money in one sector.**
+
+The numbers come from code: each fund's 10 largest holdings and full sector mix (from Yahoo Finance) and a
+year of price correlation. The agent explains them in plain English and suggests what to do, e.g. "keep the
+cheaper of the two and direct new money elsewhere". The daily picks also take your holdings into account:
+they avoid funds that move almost exactly like something you already own.
+
+**Getting your holdings in.** Vanguard has no public API, so the app reads the spreadsheet you can download
+from your account: sign in at vanguard.com, open the **Download center**, choose your accounts and a CSV
+file, then drop it on the dashboard's *Your holdings* section (or run
+`dailypicks holdings import file.csv`). Any broker's CSV with a Symbol column and Shares or Value columns works,
+and you can also type holdings in by hand. Only tickers, names, shares and values are kept, in
+`holdings.json` on your computer (git ignores it); account numbers and transactions are ignored.
+
+Read-only aggregators such as SnapTrade or Plaid can connect to Vanguard automatically, but they need a
+developer account with them and access to your Vanguard login, so they aren't built in.
+
 ## How it works
 
 ```
@@ -160,6 +184,7 @@ Model "thinking" is off by default: it made runs about 10 times slower without c
 |---|---|
 | `dailypicks setup` | detect your GPU and choose a model (`--pull`, `--vram`, `--model`, `--dry-run`) |
 | `dailypicks app` | dashboard + daily morning run (`--no-browser`, `--no-auto-run`, `--port`) |
+| `dailypicks holdings import FILE` / `check` / `clear` | load your holdings and check them for overlap (`--no-ai`) |
 | `dailypicks run` | pick today's ETFs now, in the terminal (`--refresh`) |
 | `dailypicks news` | show the headlines the agents would read (no AI) |
 | `dailypicks scan` | market numbers for every ETF (no AI) |
@@ -178,8 +203,8 @@ All settings live in `config.toml`; put your own changes in `config.local.toml` 
 
 ## Data and privacy
 
-Your picks history (`picks_history.json`), reports and logs stay in the project folder and are excluded
-from git. The dashboard only listens on 127.0.0.1 and refuses requests from other websites.
+Your picks history (`picks_history.json`), holdings (`holdings.json`, `overlap.json`), reports and logs
+stay in the project folder and are excluded from git. The dashboard only listens on 127.0.0.1 and refuses requests from other websites.
 
 If antivirus software on your computer inspects HTTPS traffic (an antivirus web shield or a company proxy),
 the app trusts the certificates your operating system trusts, so downloads keep working with

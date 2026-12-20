@@ -50,3 +50,16 @@ class PickCheck(BaseModel):
 
 class SkepticReview(BaseModel):
     checks: list[PickCheck]
+
+
+class OverlapAdvice(BaseModel):
+    tickers: list[str] = Field(min_length=1, max_length=4, description="The holdings this advice is about")
+    action: Literal["consolidate", "trim", "diversify", "keep"] = Field(
+        description="consolidate = keep one of near-duplicates; trim = reduce a concentration; diversify = add "
+                    "what's missing; keep = fine as is")
+    advice: str = Field(description="1-2 plain-English sentences: what to do and why, citing the numbers")
+
+
+class OverlapReview(BaseModel):
+    summary: str = Field(description="2-3 plain-English sentences: how diversified these holdings really are")
+    advice: list[OverlapAdvice] = Field(max_length=4, description="Most important first")

@@ -9,6 +9,7 @@ from typing import Callable
 
 from .config import Config
 from .history import load_history, record_picks, save_history
+from .holdings import load_holdings
 from .llm import LLM
 from .pipeline import DailyPicks, run_picks
 from .report import write_reports
@@ -20,7 +21,9 @@ def run_once(cfg: Config, llm: LLM, *, refresh: bool = False, today: date | None
              progress: Callable[[str], None] = log.info) -> tuple[DailyPicks, Path, Path]:
     today = today or date.today()
     history = load_history(cfg.base_dir)
-    result = run_picks(cfg, llm, history=history, today=today, refresh=refresh, progress=progress)
+    holdings = load_holdings(cfg.base_dir)
+    result = run_picks(cfg, llm, history=history, today=today, refresh=refresh, holdings=holdings,
+                       progress=progress)
     md, js = write_reports(result, cfg.path(cfg.output.reports_dir))
     save_history(cfg.base_dir, record_picks(history, today, result.as_of, [asdict(p) for p in result.picks],
                                             result.spy_price, js.name))

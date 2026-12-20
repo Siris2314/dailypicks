@@ -118,6 +118,59 @@ def cmd_setup(cfg: Config, args) -> int:
     return 0
 
 
+def cmd_holdings(cfg: Config, args) -> int:
+    from .holdings import Holdings, clear_holdings, load_holdings, parse_csv, save_holdings
+    from .portfolio import full_check
+
+    if args.action == "clear":
+        clear_holdings(cfg.base_dir)
+        (cfg.base_dir / "overlap.json").unlink(missing_ok=True)
+        print("Removed your holdings from this computer.")
+        return 0
+    if args.action == "import":
+        if not args.file:
+            _say("Give the CSV file: dailypicks holdings import path/to/file.csv")
+            return 2
+        text = Path(args.file).read_text(encoding="utf-8-sig", errors="replace")
+        positions = parse_csv(text)
+        if not positions:
+            _say("No holdings found. The file needs a Symbol (or Ticker) column and a Shares or Value column.")
+            return 1
+        h = Holdings(positions=positions, source=Path(args.file).name)
+        save_holdings(cfg.base_dir, h)
+        print(f"Imported {len(positions)} holdings (account numbers and transactions were ignored).")
+    h = load_holdings(cfg.base_dir)
+    if h is None:
+        print("No holdings yet. Import a CSV: dailypicks holdings import path/to/file.csv")
+        return 1
+    llm = None
+    if not args.no_ai:
+        from .llm import LLMError, OllamaLLM
+        llm = OllamaLLM(cfg.ollama)
+        try:
+            llm.check()
+        except LLMError as exc:
+            _say(f"Skipping the overlap analyst: {exc}")
+            llm = None
+    try:
+        d = full_check(cfg, llm, h)
+    finally:
+        if llm is not None and cfg.ollama.unload_after_run:
+            llm.unload()
+    r = d["report"]
+    print(f"\nTotal ${r['total']:,.0f} (${r['cash']:,.0f} cash) in {len(d['holdings'])} holdings")
+    if d["review"]:
+        print(f"\n{d['review']['summary']}")
+        for a in d["review"]["advice"]:
+            print(f"  [{a['action']}] {', '.join(a['tickers'])}: {a['advice']}")
+    print()
+    for f in r["findings"] or [{"severity": "ok", "title": "No meaningful overlap found", "detail": ""}]:
+        print(f"[{f['severity']}] {f['title']}\n    {f['detail']}")
+    for n in d["notes"]:
+        print(f"note: {n}")
+    return 0
+
+
 def cmd_news(cfg: Config, args) -> int:
     from .data.news import fetch_news
 
@@ -222,6 +275,11 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--picks", type=int, choices=[1, 2, 3], help="how many ETFs to pick")
     r.add_argument("--refresh", action="store_true", help="ignore cached market data")
 
+    ho = sub.add_parser("holdings", help="import your holdings and check them for overlap")
+    ho.add_argument("action", choices=["import", "check", "clear"])
+    ho.add_argument("file", nargs="?", help="CSV file to import (Vanguard download or any broker)")
+    ho.add_argument("--no-ai", action="store_true", help="numbers only, skip the overlap analyst")
+
     sub.add_parser("news", help="show the headlines the agents would read (no AI)")
 
     s = sub.add_parser("scan", help="market data and quant scores only (no AI)")
@@ -243,6 +301,6 @@ def main(argv: list[str] | None = None) -> int:
         _say(f"Config error: {exc}")
         return 2
     _setup_logging(cfg, args.verbose, to_file=args.command == "app")
-    commands = {"setup": cmd_setup, "app": cmd_app, "run": cmd_run, "news": cmd_news, "scan": cmd_scan, "check": cmd_check,
+    commands = {"holdings": cmd_holdings, "setup": cmd_setup, "app": cmd_app, "run": cmd_run, "news": cmd_news, "scan": cmd_scan, "check": cmd_check,
                 "autostart": cmd_autostart}
     return commands[args.command](cfg, args)

@@ -29,7 +29,7 @@ class Picker(Agent):
 
     def run(self, brief: NewsBrief | None, table: pd.DataFrame, max_picks: int, today: str, as_of: str,
             headline_ids: list[str], recent: list[str], avoid: dict[str, str] | None = None,
-            already: list[str] | None = None) -> Picks:
+            already: list[str] | None = None, owned: str = "") -> Picks:
         tickers = list(table.index)
         news = dumps(brief) if brief else "No news was available today. Base the pick on the market numbers."
         recent_text = ", ".join(recent) if recent else "none yet"
@@ -41,6 +41,11 @@ class Picker(Agent):
         if already:
             already_text = (f"\n## Already picked today: {', '.join(already)}\n"
                             "Pick something different that doesn't move like it.\n")
+        owned_text = ""
+        if owned:
+            owned_text = ("\n## What the investor already owns\n" + owned + "\nPrefer ideas that add something "
+                          "they don't have; avoid funds that hold mostly the same companies as these. Adding to a "
+                          "fund they already own is fine when it's clearly the best idea.\n")
         user = f"""Today is {today}. Prices are as of {as_of}.
 
 ## Today's news, analyzed
@@ -53,7 +58,7 @@ class Picker(Agent):
 
 ## Recent picks (context only; repeating one is fine if it's still the best idea)
 {recent_text}
-{avoid_text}{already_text}
+{owned_text}{avoid_text}{already_text}
 Task: pick exactly {max_picks} ETF{'s' if max_picks > 1 else ''} to buy today, best first, each a different kind
 of idea (not two funds that move together). For each, cite the ids of the headlines behind it."""
         picks = self.llm.structured(agent=self.name, system=self.SYSTEM, user=user, schema=Picks,

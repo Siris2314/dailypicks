@@ -147,6 +147,46 @@
   .empty { padding: 28px; text-align: center; color: var(--text-3); }
   .empty b { display: block; color: var(--text); font-size: 16px; margin-bottom: 4px; }
 
+  /* holdings */
+  :root { --warn: #a85b00; --warn-soft: #fff3e0; }
+  @media (prefers-color-scheme: dark) { :root { --warn: #f0a742; --warn-soft: #2e2412; } }
+  .row-actions { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--text-2); }
+  .onboard { padding: 28px; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 28px; }
+  @media (max-width: 760px) { .onboard { grid-template-columns: 1fr; } }
+  .onboard h3 { margin: 0 0 6px; font-size: 20px; letter-spacing: -.01em; }
+  .onboard ol { margin: 10px 0 0; padding-left: 20px; color: var(--text-2); } .onboard li { margin: 6px 0; }
+  .drop { border: 2px dashed var(--border-strong); border-radius: var(--radius-sm); padding: 24px; text-align: center;
+          display: grid; place-items: center; gap: 10px; color: var(--text-2); transition: border-color .2s, background .2s; }
+  .drop.over { border-color: var(--brand); background: var(--brand-soft); }
+  .privacy { font-size: 12px; color: var(--text-3); margin-top: 10px; }
+  .findings { display: grid; gap: 12px; margin-bottom: 16px; }
+  .finding { padding: 16px 18px 16px 16px; display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; }
+  .sev { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; letter-spacing: .06em;
+         text-transform: uppercase; padding: 3px 9px; border-radius: 6px; white-space: nowrap; }
+  .sev.high { color: var(--down); background: var(--down-soft); } .sev.medium { color: var(--warn); background: var(--warn-soft); }
+  .finding h4 { margin: 0 0 4px; font-size: 15px; } .finding p { margin: 0; color: var(--text-2); font-size: 14px; }
+  .advice { padding: 20px 22px; margin-bottom: 16px; }
+  .advice p.sum { margin: 0 0 12px; font-size: 16px; }
+  .advice ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+  .advice li { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: baseline; }
+  .act { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 6px;
+         background: var(--brand-soft); color: var(--brand); }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 16px; }
+  .bars { padding: 20px 22px; } .bars h4 { margin: 0 0 4px; font-size: 15px; } .bars .sub { font-size: 13px; color: var(--text-3); margin-bottom: 14px; }
+  .bar { display: grid; grid-template-columns: minmax(0, 1fr) 54px; gap: 4px 10px; align-items: center; margin: 10px 0; font-size: 14px; }
+  .bar .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar .lbl small { color: var(--text-3); }
+  .bar .val { text-align: right; font-weight: 650; }
+  .bar .track { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+  .bar .fill { height: 100%; border-radius: 4px; background: var(--series-1); transition: width .6s var(--ease); }
+  .manual { padding: 20px 22px; margin-bottom: 16px; }
+  .mrow { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 8px; margin-bottom: 8px; }
+  .mrow input { height: 38px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface);
+                color: var(--text); font: inherit; min-width: 0; }
+  .form-err { color: var(--down); font-size: 14px; margin-top: 8px; }
+
   /* details */
   details.more { padding: 0; }
   details.more summary { list-style: none; cursor: pointer; padding: 18px 22px; font-weight: 650; display: flex; align-items: center; gap: 10px; }
@@ -214,6 +254,16 @@
 
   <div class="picks" id="picks"></div>
 
+  <section class="block" id="portfolio">
+    <div class="sec-head"><h2>Your holdings</h2><span id="pf-sub">Find overlap and duplication in what you own</span>
+      <div class="row-actions" id="pf-actions" hidden>
+        <button class="btn" data-pf="import">Import CSV</button><button class="btn" data-pf="manual">Edit by hand</button>
+        <button class="btn ghost" data-pf="clear">Remove</button></div></div>
+    <input type="file" id="pf-file" accept=".csv,text/csv" hidden>
+    <div id="pf-manual" class="card manual" hidden></div>
+    <div id="pf-body"></div>
+  </section>
+
   <section class="block" id="market" hidden>
     <div class="sec-head"><h2>The market in 30 seconds</h2><span id="themes-sub"></span></div>
     <div class="themes" id="themes"></div>
@@ -247,7 +297,7 @@ const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? u : null;
 const HORIZON = {weeks: "Weeks", months: "Months", years: "Years"};
 const BASIS = {news: "From today's news", market: "Fits today's market", numbers: "By the numbers", default: "Steady default"};
 const STEPS = [["Prices", /Downloading prices/], ["Economy", /economic data/], ["News", /Reading the news/],
-               ["Analyst", /News analyst/], ["Picker", /Picker/], ["Skeptic", /Skeptic/], ["Done", /^Done/]];
+               ["Analyst", /News analyst/], ["Holdings", /Overlap analyst/], ["Picker", /Picker/], ["Skeptic", /Skeptic/], ["Done", /^Done/]];
 
 async function api(path, body) {
   const opts = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json", "X-ETF-App": "1"},
@@ -271,7 +321,7 @@ function skeleton() {
 skeleton();
 
 // ---------------------------------------------------------------- status polling
-let lastReport, timer;
+let lastReport, timer, wasRunning = false;
 async function poll() {
   clearTimeout(timer);
   let st;
@@ -290,6 +340,8 @@ async function poll() {
      (<code>ollama pull ${esc(st.model)}</code>). The app tries again in 30 minutes.</span>`;
   const latest = st.last_run ? st.last_run.report : null;
   if (!st.running && latest !== lastReport) await loadLatest();
+  if (!st.running && wasRunning) loadHoldings();
+  wasRunning = st.running;
   if (lastReport === null && !st.running) {
     $("#picks").innerHTML = `<div class="card empty" style="grid-column:1/-1"><b>No picks yet</b>
       Picks are made automatically each morning. Press “Refresh picks” to start now.</div>`;
@@ -418,7 +470,8 @@ function render(r) {
   $("#record").hidden = false;
   const s = r.track_summary;
   $("#track").innerHTML = !s.count
-    ? `<div class="card empty"><b>Your track record starts tomorrow</b>Each pick's return will be compared with the S&amp;P 500 over the same days.</div>`
+    ? `<div class="card empty"><b>${s.pending ? `${s.pending} past pick${s.pending > 1 ? "s" : ""} waiting for the next trading day` : "Your track record starts tomorrow"}</b>
+       Each pick's return is compared with the S&amp;P 500 over the same days, once markets have traded since it was made.</div>`
     : `<div class="tiles num">
         <div class="card tile"><div class="k">Average pick</div><div class="v ${tone(s.avg_ret)}">${pct(s.avg_ret)}</div><div class="s">since it was picked</div></div>
         <div class="card tile"><div class="k">S&amp;P 500, same days</div><div class="v ${tone(s.avg_spy)}">${pct(s.avg_spy)}</div><div class="s">what buying SPY would have done</div></div>
@@ -442,6 +495,125 @@ function render(r) {
   $("#more").innerHTML = m;
 }
 
+// ---------------------------------------------------------------- holdings
+const money = (v) => v == null ? "—" : "$" + Number(v).toLocaleString(undefined, {maximumFractionDigits: 0});
+const ACTIONS = {consolidate: "Consolidate", trim: "Trim", diversify: "Diversify", keep: "Keep"};
+
+async function loadHoldings() {
+  let d = null;
+  try { d = await api("/api/holdings"); } catch {}
+  renderHoldings(d);
+}
+
+function renderHoldings(d) {
+  $("#pf-actions").hidden = !d;
+  if (!d) {
+    $("#pf-sub").textContent = "Find overlap and duplication in what you own";
+    $("#pf-body").innerHTML = `<div class="card onboard">
+      <div><h3>See what you really own</h3>
+        <p style="color:var(--text-2);margin:0">Funds often hold the same companies. Import your holdings and the team checks for
+        near-duplicate funds, companies you own several times over, and too much money in one sector.</p>
+        <ol><li>Sign in at vanguard.com and open the <b>Download center</b> (under your account's balances and holdings).</li>
+        <li>Choose your accounts and a <b>CSV</b> (spreadsheet) file, then download it.</li>
+        <li>Drop the file here. Any broker's CSV with a Symbol column and Shares or Value works.</li></ol>
+        <p class="privacy">Stays on this computer. Only tickers, names, shares and values are kept; account numbers and
+        transactions in the file are ignored. Nothing is sent to Vanguard or any other service.</p></div>
+      <div class="drop" id="pf-drop"><b>Drop your CSV here</b><span>or</span>
+        <button class="btn primary" data-pf="import">Choose a file</button>
+        <button class="btn ghost" data-pf="manual">Type in holdings instead</button>
+        <div class="form-err" id="pf-err"></div></div></div>`;
+    wireDrop();
+    return;
+  }
+  const r = d.report, rv = d.review;
+  const when = d.imported ? new Date(d.imported).toLocaleDateString(undefined, {month: "short", day: "numeric"}) : "";
+  $("#pf-sub").textContent = `${d.holdings.length} holdings · ${money(r.total)} · ${esc(d.source)}${when ? " · " + when : ""}`;
+  const high = r.findings.filter(f => f.severity === "high").length;
+  let h = `<div class="tiles num">
+    <div class="card tile"><div class="k">Total value</div><div class="v">${money(r.total)}</div><div class="s">${money(r.cash)} in cash</div></div>
+    <div class="card tile"><div class="k">Overlap issues</div><div class="v ${high ? "down" : ""}">${r.findings.length}</div><div class="s">${high} important</div></div>
+    <div class="card tile"><div class="k">Largest single company</div><div class="v">${r.stocks[0] ? pct(r.stocks[0].pct, 0).replace("+", "") : "—"}</div>
+      <div class="s">${r.stocks[0] ? esc(r.stocks[0].name) : "of your invested money"}</div></div></div>`;
+  if (rv) h += `<div class="card advice"><p class="sum">${esc(rv.summary)}</p><ul>${rv.advice.map(a =>
+      `<li><span class="act">${esc(ACTIONS[a.action] || a.action)}</span><span><b>${esc(a.tickers.join(", "))}</b> · ${esc(a.advice)}</span></li>`).join("")}</ul></div>`;
+  else h += `<div class="card advice"><p class="sum" style="color:var(--text-2)">The overlap analyst's plain-English advice appears here after the next run.</p></div>`;
+  if (r.findings.length) h += `<div class="findings">${r.findings.map(f => `<div class="card finding">
+      <span class="sev ${f.severity}">${f.severity === "high" ? "▲ Important" : "● Worth a look"}</span>
+      <div><h4>${esc(f.title)}</h4><p>${esc(f.detail)}</p></div></div>`).join("")}</div>`;
+  else h += `<div class="card empty"><b>No meaningful overlap found</b>Your holdings don't duplicate each other.</div>`;
+  const maxS = Math.max(...r.stocks.map(s => s.pct), 0.0001), maxSec = Math.max(...r.sectors.map(s => s.pct), 0.0001);
+  h += `<div class="grid-2" style="margin-top:16px">
+    <div class="card bars"><h4>What you really own</h4><div class="sub">Largest companies across all your funds (from each fund's top 10)</div>
+      ${r.stocks.slice(0, 8).map(s => `<div class="bar"><span class="lbl"><b>${esc(s.ticker)}</b> <small>via ${esc(s.via.join(", "))}</small></span>
+        <span class="val num">${(s.pct * 100).toFixed(1)}%</span><div class="track"><div class="fill" style="width:${(s.pct / maxS * 100).toFixed(1)}%"></div></div></div>`).join("")}</div>
+    <div class="card bars"><h4>Sector mix</h4><div class="sub">Share of your stock money in each sector</div>
+      ${r.sectors.slice(0, 8).map(s => `<div class="bar"><span class="lbl">${esc(s.name)}</span>
+        <span class="val num">${(s.pct * 100).toFixed(0)}%</span><div class="track"><div class="fill" style="width:${(s.pct / maxSec * 100).toFixed(1)}%"></div></div></div>`).join("")}</div></div>`;
+  h += `<div class="card table-card" style="margin-top:16px"><table class="num"><thead><tr><th>Holding</th><th>Name</th>
+      <th class="r">Value</th><th class="r">Share</th></tr></thead><tbody>${d.holdings.map(p => `<tr><td><strong>${esc(p.ticker)}</strong></td>
+      <td style="color:var(--text-2)">${esc(p.name || "")}${p.cash ? " (cash)" : ""}</td><td class="r">${money(p.value)}</td>
+      <td class="r">${r.total ? ((p.value || 0) / r.total * 100).toFixed(1) + "%" : "—"}</td></tr>`).join("")}</tbody></table></div>`;
+  if (d.notes && d.notes.length) h += `<p class="privacy">${d.notes.map(esc).join(" ")}</p>`;
+  $("#pf-body").innerHTML = h;
+}
+
+function wireDrop() {
+  const drop = $("#pf-drop");
+  if (!drop) return;
+  ["dragenter", "dragover"].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", ev => { const f = ev.dataTransfer.files[0]; if (f) uploadFile(f); });
+}
+
+async function uploadFile(file) {
+  const err = $("#pf-err");
+  if (file.size > 5_000_000) { if (err) err.textContent = "That file is too large (over 5 MB)."; return; }
+  const text = await file.text();
+  $("#pf-body").innerHTML = `<div class="card empty"><b>Checking your holdings…</b>Looking inside each fund.</div>`;
+  try { renderHoldings(await api("/api/holdings/csv", {csv: text, filename: file.name})); poll(); }
+  catch (e) { await loadHoldings(); const er = $("#pf-err"); if (er) er.textContent = e.message; else alert(e.message); }
+}
+$("#pf-file").addEventListener("change", ev => { const f = ev.target.files[0]; ev.target.value = ""; if (f) uploadFile(f); });
+
+function manualForm(rows) {
+  const box = $("#pf-manual");
+  box.hidden = false;
+  const line = (r = {}) => `<div class="mrow"><input placeholder="Ticker, e.g. VTI" value="${esc(r.ticker || "")}" data-k="ticker">
+    <input placeholder="Shares" inputmode="decimal" value="${esc(r.shares ?? "")}" data-k="shares">
+    <input placeholder="or $ value" inputmode="decimal" value="${esc(r.value ?? "")}" data-k="value">
+    <button class="btn ghost" data-m="del" aria-label="Remove row">✕</button></div>`;
+  box.innerHTML = `<h4 style="margin:0 0 10px">Your holdings</h4><div id="m-rows">${(rows.length ? rows : [{}, {}, {}]).map(line).join("")}</div>
+    <div class="row" style="display:flex;gap:8px;margin-top:6px"><button class="btn" data-m="add">Add row</button>
+    <button class="btn primary" data-m="save">Save and check</button><button class="btn ghost" data-m="cancel">Cancel</button></div>
+    <div class="form-err" id="m-err"></div>`;
+  box.onclick = async (ev) => {
+    const b = ev.target.closest("[data-m]"); if (!b) return;
+    if (b.dataset.m === "add") $("#m-rows").insertAdjacentHTML("beforeend", line());
+    if (b.dataset.m === "del") b.parentElement.remove();
+    if (b.dataset.m === "cancel") box.hidden = true;
+    if (b.dataset.m === "save") {
+      const positions = [...box.querySelectorAll(".mrow")].map(r => Object.fromEntries([...r.querySelectorAll("input")].map(i => [i.dataset.k, i.value.trim()])))
+        .filter(r => r.ticker);
+      try { renderHoldings(await api("/api/holdings/manual", {positions})); box.hidden = true; poll(); }
+      catch (e) { $("#m-err").textContent = e.message; }
+    }
+  };
+}
+
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-pf]"); if (!b) return;
+  if (b.dataset.pf === "import") $("#pf-file").click();
+  if (b.dataset.pf === "manual") {
+    let rows = [];
+    try { const d = await api("/api/holdings"); rows = d ? d.holdings.filter(p => !p.cash).map(p => ({ticker: p.ticker, value: p.value ? Math.round(p.value) : ""})) : []; } catch {}
+    manualForm(rows);
+  }
+  if (b.dataset.pf === "clear" && confirm("Remove your holdings from this computer?")) {
+    await api("/api/holdings/clear", {}); $("#pf-manual").hidden = true; loadHoldings();
+  }
+});
+
+loadHoldings();
 poll();
 </script>
 </body>

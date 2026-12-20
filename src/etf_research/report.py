@@ -65,7 +65,8 @@ def render_markdown(r: DailyPicks) -> str:
         parts.append(_md_table(["Picked", "ETF", "Since", "S&P 500", "Idea"],
                                [[t.date, t.ticker, _pct(t.ret), _pct(t.spy_ret), t.headline] for t in r.track[:30]]))
     else:
-        parts.append("No past picks yet. The record starts tomorrow.")
+        parts.append(f"{s.get('pending', 0)} past picks are waiting for the next trading day." if s.get("pending")
+                     else "No past picks yet. The record starts tomorrow.")
     if r.notes:
         parts += ["## Notes", "\n".join(f"- {n}" for n in r.notes)]
     parts += [
@@ -101,6 +102,7 @@ def to_json(r: DailyPicks) -> dict:
                          **{c: clean(float(r.scored.loc[t, c])) for c in ("quant_score", "ret_1w", "ret_1m",
                                                                          "ret_12m", "expense_pct")}}
                         for t in r.scored.index[:15]],
+        "portfolio": r.portfolio,
         "notes": r.notes,
         "calls": [asdict(c) for c in r.calls],
     }

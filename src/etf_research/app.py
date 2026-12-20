@@ -21,6 +21,7 @@ from typing import Any
 
 from .config import Config
 from .history import load_history
+from .holdings import MAX_CSV_BYTES, Holdings, clear_holdings, from_manual, load_holdings, parse_csv, save_holdings
 from .llm import LLMError, OllamaLLM
 from .report import REPORT_NAME
 from .runner import run_once
@@ -110,6 +111,48 @@ class Engine:
             if llm is not None and self.cfg.ollama.unload_after_run:
                 if llm.unload():
                     self._say("Freed the GPU memory.")
+            self.running = False
+
+    # ---------------------------------------------------------------- holdings
+
+    def import_holdings(self, positions: list, source: str) -> dict[str, Any]:
+        """Save holdings, return the overlap numbers right away, and have the overlap agent explain them
+        in the background (it needs the model, which takes a little longer)."""
+        from .portfolio import overlap_report, save_overlap
+
+        h = Holdings(positions=positions, source=source)
+        report, notes = overlap_report(self.cfg, h)
+        save_holdings(self.cfg.base_dir, h)
+        data = save_overlap(self.cfg.base_dir, report, notes, h)
+        self.start_review()
+        return data
+
+    def start_review(self) -> bool:
+        with self.lock:
+            if self.running:
+                return False
+            self.running, self.error, self.progress = True, None, []
+        threading.Thread(target=self._review, daemon=True, name="holdings-review").start()
+        return True
+
+    def _review(self) -> None:
+        from .portfolio import full_check
+
+        llm = None
+        try:
+            h = load_holdings(self.cfg.base_dir)
+            if h is None:
+                return
+            self._say("Overlap analyst is reviewing your holdings...")
+            llm = self.wait_for_ollama()
+            full_check(self.cfg, llm, h)
+            self._say("Done: holdings reviewed.")
+        except Exception as exc:
+            self.error = f"Holdings review failed: {exc}"
+            log.error("holdings review failed:\n%s", traceback.format_exc())
+        finally:
+            if llm is not None and self.cfg.ollama.unload_after_run:
+                llm.unload()
             self.running = False
 
     # ---------------------------------------------------------------- data for the UI
@@ -215,7 +258,8 @@ def make_handler(engine: Engine, port: int):
                 n = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 return None
-            if n < 0 or n > 100_000:
+            limit = MAX_CSV_BYTES + 10_000 if self.path.startswith("/api/holdings") else 100_000
+            if n < 0 or n > limit:
                 return None
             return self.rfile.read(n)
 
@@ -232,6 +276,9 @@ def make_handler(engine: Engine, port: int):
                 return self._json(engine.latest())
             if path == "/api/history":
                 return self._json(engine.history())
+            if path == "/api/holdings":
+                from .portfolio import load_overlap
+                return self._json(load_overlap(engine.cfg.base_dir) if load_holdings(engine.cfg.base_dir) else None)
             if path.startswith("/reports/"):
                 name = path.rsplit("/", 1)[-1]
                 f = engine.reports_dir / name
@@ -251,9 +298,29 @@ def make_handler(engine: Engine, port: int):
                 return
             path = self.path.split("?", 1)[0]
             try:
-                json.loads(raw or b"{}")
+                body = json.loads(raw or b"{}")
             except (ValueError, json.JSONDecodeError):
                 return self._json({"error": "invalid JSON"}, HTTPStatus.BAD_REQUEST)
+            if path in ("/api/holdings/csv", "/api/holdings/manual"):
+                try:
+                    if path.endswith("csv"):
+                        positions = parse_csv(str(body.get("csv", "")))
+                        if not positions:
+                            raise ValueError("No holdings found. The file needs a Symbol (or Ticker) column and a "
+                                             "Shares or Value column.")
+                        source = str(body.get("filename") or "CSV import")[:80]
+                    else:
+                        positions = from_manual(list(body.get("positions") or []))
+                        if not positions:
+                            raise ValueError("Add at least one holding.")
+                        source = "entered by hand"
+                    return self._json(engine.import_holdings(positions, source))
+                except ValueError as exc:
+                    return self._json({"error": str(exc)}, HTTPStatus.UNPROCESSABLE_ENTITY)
+            if path == "/api/holdings/clear":
+                clear_holdings(engine.cfg.base_dir)
+                (engine.cfg.base_dir / "overlap.json").unlink(missing_ok=True)
+                return self._json({"cleared": True})
             if path == "/api/run":
                 started = engine.start(reason="requested from the app")
                 return self._json({"started": started, "running": True})

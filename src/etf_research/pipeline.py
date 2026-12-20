@@ -24,6 +24,8 @@ from .data.macro import MacroSnapshot, build_macro_snapshot
 from .data.market import MarketData, fetch_market_data
 from .data.news import Headline, fetch_news
 from .history import TrackRow, recent_tickers, track_record
+from .holdings import Holdings
+from .overlap import duplicates_of_holdings
 from .llm import LLM, LLMError
 from .metrics import compute_metrics, correlation_matrix
 from .schemas import NewsBrief, Pick
@@ -139,6 +141,7 @@ class DailyPicks:
     scored: pd.DataFrame
     track: list[TrackRow]
     track_summary: dict[str, Any]
+    portfolio: dict[str, Any] | None = None      # holdings + overlap report + review, when holdings exist
     spy_price: float | None = None
     notes: list[str] = field(default_factory=list)
     calls: list = field(default_factory=list)
@@ -213,12 +216,14 @@ def _without_overlaps(picks: list[Pick], prices: pd.DataFrame, notes: list[str])
 
 def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: list[Headline] | None = None,
               history: dict[str, Any] | None = None, today: date | None = None, refresh: bool = False,
+              holdings: Holdings | None = None,
               progress: Callable[[str], None] = log.info) -> DailyPicks:
     started = time.monotonic()
     cfg.validate()
     today = today or date.today()
     history = history or {"picks": [], "last_run": None}
-    data = data or load_data(cfg, [p["ticker"] for p in history["picks"]], refresh=refresh, progress=progress)
+    held = holdings.tickers if holdings else []
+    data = data or load_data(cfg, [p["ticker"] for p in history["picks"]] + held, refresh=refresh, progress=progress)
     as_of, notes = data.as_of, []
     if data.market.missing:
         notes.append(f"No price data for: {', '.join(data.market.missing)}.")
@@ -249,6 +254,19 @@ def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: 
     else:
         notes.append("No headlines could be read today; picks are based on market numbers only.")
 
+    # your holdings: check them for overlap, and tell the picker what you already own
+    portfolio = None
+    owned_text = ""
+    if holdings and held:
+        from .portfolio import full_check, holdings_table
+        progress("Overlap analyst is checking your holdings...")
+        try:
+            portfolio = full_check(cfg, llm, holdings, data.market.prices)
+            owned_text = holdings_table(holdings, portfolio["report"]["total"])
+        except Exception as exc:  # holdings trouble must never block the picks
+            log.warning("holdings check failed: %s", exc)
+            notes.append(f"Couldn't check your holdings today ({type(exc).__name__}).")
+
     # 2-3. pick, challenge, and ask again for any slot the skeptic emptied
     want = cfg.picks.per_day
     recent = recent_tickers(history, today)
@@ -267,12 +285,18 @@ def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: 
         progress("Picker is choosing today's ETFs..." if round_ == 1 else f"Picker is finding {need} more...")
         try:
             new = Picker(llm).run(brief, table, need, today.isoformat(), as_of, list(hmap), recent, avoid,
-                                  already=[p.ticker for p in final]).picks[:need]
+                                  already=[p.ticker for p in final], owned=owned_text).picks[:need]
         except LLMError as exc:
             log.warning("%s", exc)
             notes.append(f"The picker failed ({exc}).")
             break
         new = _without_overlaps(final + new, data.market.prices, notes)[len(final):]
+        dups = duplicates_of_holdings([p.ticker for p in new], held, data.market.prices)
+        for p in [p for p in new if p.ticker in dups]:
+            reason = f"It moves almost exactly like {dups[p.ticker]}, which you already own."
+            dropped.append({"ticker": p.ticker, "idea": p.headline, "reason": reason})
+            avoid[p.ticker] = reason
+        new = [p for p in new if p.ticker not in dups]
         if not new:
             continue
         progress("Skeptic is checking the picks...")
@@ -302,6 +326,8 @@ def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: 
             break
         if t in avoid or t in {p.ticker for p in final} or data.scored.loc[t, "rsi14"] >= 70:
             continue
+        if held and duplicates_of_holdings([t], held, data.market.prices):
+            continue
         if len(_without_overlaps(final + [_by_numbers(data, t)], data.market.prices, [])) > len(final):
             final.append(_by_numbers(data, t))
             basis[t] = "numbers"
@@ -324,9 +350,9 @@ def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: 
             chart=_chart(data.market.prices, p.ticker)))
 
     prices_now = {t: float(v) for t, v in data.metrics["price"].items()}
-    track, summary = track_record(history, prices_now, data.price("SPY"), today)
+    track, summary = track_record(history, prices_now, data.price("SPY"), today, as_of)
     return DailyPicks(
         day=today.isoformat(), as_of=as_of, model=cfg.ollama.model, brief=brief, picks=out, dropped=dropped,
         headlines=headlines, feed_errors=feed_errors, macro=data.macro, scored=data.scored, track=track,
-        track_summary=summary, spy_price=data.price("SPY"), notes=notes, calls=list(getattr(llm, "calls", [])),
+        track_summary=summary, portfolio=portfolio, spy_price=data.price("SPY"), notes=notes, calls=list(getattr(llm, "calls", [])),
         seconds=round(time.monotonic() - started, 1))
