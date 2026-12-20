@@ -37,6 +37,13 @@ max_fee_pct = 0.75       # never recommend a fund charging more than this per ye
 fallback = ["SPY", "VTI"] # first pick when no news-driven idea survives; empty slots are then filled
                           # with the strongest fund by the numbers that doesn't move like the other pick
 
+[plan]
+# Core and satellite: most money sits in three broad funds; the daily picks go in a capped satellite slice.
+risk = "medium"          # low | medium | high: 50 / 80 / 95% of the core in stocks (US 70%, international 30%)
+satellite_pct = 15       # cap on the satellite slice, 0-30 (% of everything you own)
+# Funds you already own that do the same job (e.g. VOO or VTSAX for US stocks) count as core automatically.
+core = { us = "VTI", intl = "VXUS", bonds = "BND" }
+
 [output]
 reports_dir = "reports"
 

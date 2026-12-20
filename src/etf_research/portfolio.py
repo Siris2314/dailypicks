@@ -10,6 +10,7 @@ from typing import Any
 import pandas as pd
 
 from .agents.overlap import OverlapAnalyst
+from .allocation import role_of
 from .config import Config
 from .data.cache import DiskCache
 from .data.market import fetch_market_data
@@ -36,8 +37,9 @@ def overlap_report(cfg: Config, h: Holdings, prices: pd.DataFrame | None = None)
     cache = DiskCache(cfg.path(cfg.data.cache_dir), cfg.data.cache_ttl_hours)
     notes: list[str] = []
     tickers = h.tickers
-    if prices is None or any(t not in prices.columns for t in tickers):
-        prices = fetch_market_data(tickers + ["SPY"], cfg.data.history_period, cache).prices
+    core = list(cfg.plan.core.values())
+    if prices is None or any(t not in prices.columns for t in tickers + core):
+        prices = fetch_market_data(tickers + core + ["SPY"], cfg.data.history_period, cache).prices
     last = {t: float(prices[t].dropna().iloc[-1]) for t in tickers if t in prices.columns and prices[t].notna().any()}
     missing = fill_values(h, last)
     if missing:
@@ -47,7 +49,12 @@ def overlap_report(cfg: Config, h: Holdings, prices: pd.DataFrame | None = None)
     if unknown:
         notes.append(f"No holdings data for {', '.join(unknown)} (usually bond or money funds); they're counted "
                      "in your total but left out of the stock overlap checks.")
-    return analyze(h, profiles, prices), notes
+    report = analyze(h, profiles, prices)
+    report.roles = {p.ticker: role_of(p.ticker, p.name, cfg.plan.core, prices,
+                                      is_bond_fund=profiles.get(p.ticker) is not None
+                                      and profiles[p.ticker].kind == "bond_or_other")
+                    for p in h.positions if not p.cash}
+    return report, notes
 
 
 def review(llm: LLM, report: OverlapReport, h: Holdings) -> OverlapReview:
@@ -57,7 +64,8 @@ def review(llm: LLM, report: OverlapReport, h: Holdings) -> OverlapReview:
 def save_overlap(base_dir: Path, report: OverlapReport, notes: list[str], h: Holdings,
                  advice: OverlapReview | None = None) -> dict[str, Any]:
     data = {
-        "holdings": [asdict(p) for p in sorted(h.positions, key=lambda p: -(p.value or 0))],
+        "holdings": [{**asdict(p), "role": "cash" if p.cash else report.roles.get(p.ticker, "satellite")}
+                     for p in sorted(h.positions, key=lambda p: -(p.value or 0))],
         "imported": h.imported, "source": h.source,
         "report": asdict(report), "notes": notes,
         "review": advice.model_dump() if advice else None,

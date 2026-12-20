@@ -177,3 +177,16 @@ def test_unload_asks_ollama_to_drop_the_model():
     assert llm.unload() and calls == [{"model": "qwen3:8b", "prompt": "", "keep_alive": 0}]
     llm.client = type("C", (), {"generate": lambda self, **kw: (_ for _ in ()).throw(ConnectionError())})()
     assert llm.unload() is False
+
+
+def test_plan_endpoint(server):
+    engine, url = server
+    d = json.loads(call(url + "/api/plan")[1])
+    assert d["risk"] == "medium" and d["satellite_pct"] == 15 and d["compare"] is None
+    assert d["targets"] == {"us": 47.6, "intl": 20.4, "bonds": 17.0, "satellite": 15.0}
+    good = {"X-ETF-App": "1"}
+    assert call(url + "/api/plan", {"risk": "high", "satellite_pct": 10})[0] == 403
+    code, body = call(url + "/api/plan", {"risk": "high", "satellite_pct": 10}, good)
+    assert code == 200 and json.loads(body)["targets"]["bonds"] == 4.5
+    assert json.loads(call(url + "/api/plan")[1])["risk"] == "high", "the choice is saved"
+    assert call(url + "/api/plan", {"risk": "high", "satellite_pct": 80}, good)[0] == 422

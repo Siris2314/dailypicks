@@ -10,6 +10,7 @@ logs/
 picks_history.json
 holdings.json
 overlap.json
+plan.json
 *.csv
 # this computer's own settings (see config.toml)
 config.local.toml

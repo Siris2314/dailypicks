@@ -25,6 +25,7 @@ from .data.market import MarketData, fetch_market_data
 from .data.news import Headline, fetch_news
 from .history import TrackRow, recent_tickers, track_record
 from .holdings import Holdings
+from .allocation import core_equivalents
 from .overlap import duplicates_of_holdings
 from .llm import LLM, LLMError
 from .metrics import compute_metrics, correlation_matrix
@@ -223,7 +224,9 @@ def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: 
     today = today or date.today()
     history = history or {"picks": [], "last_run": None}
     held = holdings.tickers if holdings else []
-    data = data or load_data(cfg, [p["ticker"] for p in history["picks"]] + held, refresh=refresh, progress=progress)
+    core_funds = list(cfg.plan.core.values())
+    data = data or load_data(cfg, [p["ticker"] for p in history["picks"]] + held + core_funds, refresh=refresh,
+                             progress=progress)
     as_of, notes = data.as_of, []
     if data.market.missing:
         notes.append(f"No price data for: {', '.join(data.market.missing)}.")
@@ -267,6 +270,9 @@ def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: 
             log.warning("holdings check failed: %s", exc)
             notes.append(f"Couldn't check your holdings today ({type(exc).__name__}).")
 
+    # picks are ideas for the satellite slice: funds that just copy a core fund don't belong there
+    core_like = core_equivalents(list(data.scored.index), cfg.plan.core, data.market.prices)
+
     # 2-3. pick, challenge, and ask again for any slot the skeptic emptied
     want = cfg.picks.per_day
     recent = recent_tickers(history, today)
@@ -278,7 +284,7 @@ def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: 
         need = want - len(final)
         if need <= 0:
             break
-        taken = set(avoid) | {p.ticker for p in final}
+        taken = set(avoid) | {p.ticker for p in final} | core_like
         table = data.scored.drop(index=[t for t in taken if t in data.scored.index])
         if table.empty:
             break
@@ -324,7 +330,7 @@ def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: 
     for t in data.scored.index:
         if len(final) >= want:
             break
-        if t in avoid or t in {p.ticker for p in final} or data.scored.loc[t, "rsi14"] >= 70:
+        if t in avoid or t in core_like or t in {p.ticker for p in final} or data.scored.loc[t, "rsi14"] >= 70:
             continue
         if held and duplicates_of_holdings([t], held, data.market.prices):
             continue

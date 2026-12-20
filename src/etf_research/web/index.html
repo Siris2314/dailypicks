@@ -187,6 +187,33 @@
                 color: var(--text); font: inherit; min-width: 0; }
   .form-err { color: var(--down); font-size: 14px; margin-top: 8px; }
 
+  /* plan */
+  :root { --s-us: #257de0; --s-intl: #f47230; --s-bonds: #00b894; --s-sat: #f2a600; --s-cash: #b8bfcc; }
+  @media (prefers-color-scheme: dark) { :root { --s-us: #338ced; --s-intl: #e76624; --s-bonds: #00a888; --s-sat: #d28e05; --s-cash: #4a5468; } }
+  .plan { padding: 22px 24px; }
+  .plan-controls { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 22px; }
+  .ctl-label { font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); margin-bottom: 8px; }
+  .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 12px; padding: 3px; background: var(--surface-2); }
+  .seg button { border: 0; background: none; font: inherit; padding: 7px 16px; border-radius: 9px; cursor: pointer; color: var(--text-2);
+                text-align: left; line-height: 1.25; transition: background .15s, color .15s; }
+  .seg button b { display: block; font-size: 14px; color: inherit; }
+  .seg button small { font-size: 11.5px; color: var(--text-3); }
+  .seg button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+  .slider { display: flex; align-items: center; gap: 12px; }
+  .slider input { width: 200px; accent-color: var(--brand); }
+  .slider output { font-weight: 700; min-width: 42px; }
+  .alloc-row { display: grid; grid-template-columns: 90px 1fr; gap: 14px; align-items: center; margin: 10px 0; }
+  .alloc-row .who { font-size: 13px; font-weight: 650; color: var(--text-2); }
+  .stack { display: flex; gap: 2px; height: 30px; border-radius: 4px; overflow: hidden; }
+  .stack span { display: flex; align-items: center; padding: 0 8px; font-size: 12px; font-weight: 650; color: #fff; white-space: nowrap;
+                overflow: hidden; min-width: 0; transition: flex-basis .5s var(--ease); }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--text-2); margin: 6px 0 16px 104px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .status { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
+  .status.on { color: var(--up); background: var(--up-soft); } .status.over, .status.under { color: var(--warn); background: var(--warn-soft); }
+  .status.cash { color: var(--text-3); background: var(--surface-2); }
+  .cap-alert { margin-top: 14px; padding: 12px 16px; border-radius: var(--radius-sm); background: var(--warn-soft); font-size: 14px; }
+
   /* details */
   details.more { padding: 0; }
   details.more summary { list-style: none; cursor: pointer; padding: 18px 22px; font-weight: 650; display: flex; align-items: center; gap: 10px; }
@@ -253,6 +280,22 @@
   </div>
 
   <div class="picks" id="picks"></div>
+
+  <section class="block" id="plan">
+    <div class="sec-head"><h2>Your plan</h2><span>A steady core, plus a small slice for the daily picks</span></div>
+    <div class="card plan">
+      <div class="plan-controls">
+        <div><div class="ctl-label">How much risk</div><div class="seg" id="risk-seg">
+          <button data-risk="low"><b>Low</b><small>50% stocks</small></button>
+          <button data-risk="medium"><b>Medium</b><small>80% stocks</small></button>
+          <button data-risk="high"><b>High</b><small>95% stocks</small></button></div></div>
+        <div><div class="ctl-label">Satellite slice for picks</div><div class="slider">
+          <input type="range" id="sat" min="0" max="30" step="5" aria-label="Satellite slice, percent of everything you own">
+          <output id="sat-out" class="num"></output></div></div>
+      </div>
+      <div id="alloc"></div>
+    </div>
+  </section>
 
   <section class="block" id="portfolio">
     <div class="sec-head"><h2>Your holdings</h2><span id="pf-sub">Find overlap and duplication in what you own</span>
@@ -503,6 +546,7 @@ async function loadHoldings() {
   let d = null;
   try { d = await api("/api/holdings"); } catch {}
   renderHoldings(d);
+  loadPlan();
 }
 
 function renderHoldings(d) {
@@ -570,7 +614,7 @@ async function uploadFile(file) {
   if (file.size > 5_000_000) { if (err) err.textContent = "That file is too large (over 5 MB)."; return; }
   const text = await file.text();
   $("#pf-body").innerHTML = `<div class="card empty"><b>Checking your holdings…</b>Looking inside each fund.</div>`;
-  try { renderHoldings(await api("/api/holdings/csv", {csv: text, filename: file.name})); poll(); }
+  try { renderHoldings(await api("/api/holdings/csv", {csv: text, filename: file.name})); loadPlan(); poll(); }
   catch (e) { await loadHoldings(); const er = $("#pf-err"); if (er) er.textContent = e.message; else alert(e.message); }
 }
 $("#pf-file").addEventListener("change", ev => { const f = ev.target.files[0]; ev.target.value = ""; if (f) uploadFile(f); });
@@ -594,7 +638,7 @@ function manualForm(rows) {
     if (b.dataset.m === "save") {
       const positions = [...box.querySelectorAll(".mrow")].map(r => Object.fromEntries([...r.querySelectorAll("input")].map(i => [i.dataset.k, i.value.trim()])))
         .filter(r => r.ticker);
-      try { renderHoldings(await api("/api/holdings/manual", {positions})); box.hidden = true; poll(); }
+      try { renderHoldings(await api("/api/holdings/manual", {positions})); box.hidden = true; loadPlan(); poll(); }
       catch (e) { $("#m-err").textContent = e.message; }
     }
   };
@@ -613,6 +657,55 @@ document.addEventListener("click", async (ev) => {
   }
 });
 
+// ---------------------------------------------------------------- plan
+const SLOTS = [["us", "--s-us"], ["intl", "--s-intl"], ["bonds", "--s-bonds"], ["satellite", "--s-sat"], ["cash", "--s-cash"]];
+const STATUS = {"on target": ["on", "On target"], over: ["over", "Over"], under: ["under", "Under"], cash: ["cash", "Cash"]};
+
+function stack(parts) {
+  return `<div class="stack" role="img" aria-label="${esc(parts.filter(p => p.pct > 0).map(p => `${p.label} ${p.pct.toFixed(0)}%`).join(", "))}">${
+    parts.filter(p => p.pct > 0).map(p => `<span style="flex-basis:${p.pct}%;background:var(${p.color})" title="${esc(p.label)}: ${p.pct.toFixed(1)}%">${p.pct >= 7 ? p.pct.toFixed(0) + "%" : ""}</span>`).join("")}</div>`;
+}
+
+function renderPlan(d) {
+  document.querySelectorAll("#risk-seg button").forEach(b => b.classList.toggle("on", b.dataset.risk === d.risk));
+  $("#sat").value = d.satellite_pct; $("#sat-out").textContent = `${d.satellite_pct}%`;
+  const label = (k) => k === "satellite" ? "Satellite (picks)" : d.names[k] + (d.core[k] ? ` · ${d.core[k]}` : "");
+  const tParts = SLOTS.filter(([k]) => k in d.targets).map(([k, c]) => ({label: label(k), pct: d.targets[k], color: c}));
+  let h = `<div class="alloc-row"><span class="who">Target</span>${stack(tParts)}</div>`;
+  const c = d.compare;
+  if (c) {
+    const nParts = SLOTS.map(([k, col]) => { const r = c.rows.find(x => x.role === k); return {label: label(k), pct: r ? r.now_pct : 0, color: col}; });
+    h += `<div class="alloc-row"><span class="who">You now</span>${stack(nParts)}</div>`;
+  }
+  h += `<div class="legend">${SLOTS.filter(([k]) => k !== "cash" || (c && c.rows.find(r => r.role === "cash").now_value > 0))
+        .map(([k, col]) => `<span><i style="background:var(${col})"></i>${esc(label(k))}</span>`).join("")}</div>`;
+  if (c) {
+    h += `<div class="card table-card" style="box-shadow:none"><table class="num"><thead><tr><th>Slot</th><th>Funds you hold</th>
+      <th class="r">Target</th><th class="r">Now</th><th class="r">Difference</th><th></th></tr></thead><tbody>${
+      c.rows.filter(r => r.role !== "cash" || r.now_value > 0).map(r => {
+        const [cls, txt] = STATUS[r.status] || ["cash", r.status];
+        const gap = r.role === "cash" ? "" : (Math.abs(r.gap_value) < 1 ? "—" : (r.gap_value > 0 ? "needs " : "over by ") + money(Math.abs(r.gap_value)));
+        return `<tr><td><strong>${esc(r.name)}</strong></td><td style="color:var(--text-2)">${esc(r.funds.join(", ") || "none yet")}</td>
+          <td class="r">${r.role === "cash" ? "—" : r.target_pct.toFixed(1) + "%"}</td><td class="r">${r.now_pct.toFixed(1)}%</td>
+          <td class="r">${gap}</td><td><span class="status ${cls}">${txt}</span></td></tr>`; }).join("")}</tbody></table></div>`;
+    if (c.satellite_over_cap) h += `<div class="cap-alert"><b>Your satellite slice is ${c.satellite_pct_now.toFixed(0)}% of your money,</b>
+      above your ${d.satellite_pct}% cap. Funds outside the core (${esc(c.rows.find(r => r.role === "satellite").funds.join(", "))}) carry more risk than the plan intends.</div>`;
+  } else {
+    h += `<p class="privacy">Import your holdings below to see how your money compares with this plan.</p>`;
+  }
+  $("#alloc").innerHTML = h;
+}
+
+async function loadPlan() { try { renderPlan(await api("/api/plan")); } catch {} }
+async function savePlan(patch) {
+  const cur = {risk: document.querySelector("#risk-seg button.on")?.dataset.risk || "medium", satellite_pct: +$("#sat").value};
+  try { renderPlan(await api("/api/plan", {...cur, ...patch})); } catch (e) { alert(e.message); }
+}
+document.querySelectorAll("#risk-seg button").forEach(b => b.onclick = () => savePlan({risk: b.dataset.risk}));
+$("#sat").addEventListener("input", e => { $("#sat-out").textContent = `${e.target.value}%`; });
+$("#sat").addEventListener("change", e => savePlan({satellite_pct: +e.target.value}));
+
+loadPlan();
 loadHoldings();
 poll();
 </script>

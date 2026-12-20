@@ -17,6 +17,28 @@ no setup questions, no research on your part. Nothing is sent to a cloud AI serv
 - **How past picks did:** every earlier pick's return since it was made, next to the S&P 500 over the
   same days, so you can see whether the picks are worth following.
 
+## Your plan: a steady core and a small satellite slice
+
+Following two news-driven picks every day would leave a lazy investor with dozens of overlapping funds. So the
+picks live in a **capped satellite slice**, and most of the money sits in a **core** of three broad, cheap funds:
+
+| Risk (one setting) | Core in stocks | Core funds |
+|---|---|---|
+| Low | 50% | VTI (US stocks, 70% of the stock part) |
+| Medium (default) | 80% | VXUS (international, 30% of the stock part) |
+| High | 95% | BND (bonds, the rest) |
+
+The satellite slice defaults to 15% of everything you own (adjustable from 0 to 30%). With medium risk that
+gives VTI 47.6%, VXUS 20.4%, BND 17% and 15% for picks. Choose risk and the slice on the dashboard (or
+`dailypicks plan --risk high --satellite 20`); the choice is saved in `plan.json` on your computer.
+
+If your holdings are loaded, the dashboard compares them with the plan: how much each slot needs or is over,
+and a warning when your non-core funds exceed the satellite cap. Funds that do the same job as a core fund count
+as core: well-known equivalents (VOO, VTSAX, FXAIX for US stocks, VTIAX for international, VBTLX or AGG for
+bonds), bond funds by name, and anything that moves almost exactly like the core fund. The core funds
+themselves can be changed in `config.toml` (`[plan] core`). The daily picks are satellite ideas, so funds that
+just copy a core fund are no longer offered as picks.
+
 ## Your holdings and the overlap check
 
 Import what you own, and a fourth agent checks it for hidden overlap:
@@ -184,6 +206,7 @@ Model "thinking" is off by default: it made runs about 10 times slower without c
 |---|---|
 | `dailypicks setup` | detect your GPU and choose a model (`--pull`, `--vram`, `--model`, `--dry-run`) |
 | `dailypicks app` | dashboard + daily morning run (`--no-browser`, `--no-auto-run`, `--port`) |
+| `dailypicks plan` | your core/satellite targets and how your holdings compare (`--risk`, `--satellite`) |
 | `dailypicks holdings import FILE` / `check` / `clear` | load your holdings and check them for overlap (`--no-ai`) |
 | `dailypicks run` | pick today's ETFs now, in the terminal (`--refresh`) |
 | `dailypicks news` | show the headlines the agents would read (no AI) |
@@ -203,7 +226,7 @@ All settings live in `config.toml`; put your own changes in `config.local.toml` 
 
 ## Data and privacy
 
-Your picks history (`picks_history.json`), holdings (`holdings.json`, `overlap.json`), reports and logs
+Your picks history (`picks_history.json`), holdings (`holdings.json`, `overlap.json`), plan (`plan.json`), reports and logs
 stay in the project folder and are excluded from git. The dashboard only listens on 127.0.0.1 and refuses requests from other websites.
 
 If antivirus software on your computer inspects HTTPS traffic (an antivirus web shield or a company proxy),

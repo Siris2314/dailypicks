@@ -62,6 +62,13 @@ class PicksConfig:
 
 
 @dataclass
+class PlanConfig:
+    risk: str = "medium"            # low | medium | high: 50 / 80 / 95% of the core in stocks
+    satellite_pct: float = 15.0     # cap on the slice for picks and other non-core funds (0-30)
+    core: dict = field(default_factory=lambda: {"us": "VTI", "intl": "VXUS", "bonds": "BND"})
+
+
+@dataclass
 class OutputConfig:
     reports_dir: str = "reports"
 
@@ -81,6 +88,7 @@ class Config:
     data: DataConfig = field(default_factory=DataConfig)
     news: NewsConfig = field(default_factory=NewsConfig)
     picks: PicksConfig = field(default_factory=PicksConfig)
+    plan: PlanConfig = field(default_factory=PlanConfig)
     output: OutputConfig = field(default_factory=OutputConfig)
     app: AppConfig = field(default_factory=AppConfig)
     base_dir: Path = field(default_factory=Path.cwd)
@@ -93,6 +101,12 @@ class Config:
     def validate(self) -> None:
         if not 1 <= self.picks.per_day <= 3:
             raise ValueError("picks.per_day must be 1, 2 or 3")
+        if self.plan.risk not in ("low", "medium", "high"):
+            raise ValueError("plan.risk must be low, medium or high")
+        if not 0 <= self.plan.satellite_pct <= 30:
+            raise ValueError("plan.satellite_pct must be between 0 and 30")
+        if set(self.plan.core) != {"us", "intl", "bonds"}:
+            raise ValueError("plan.core needs exactly us, intl and bonds funds")
         if not self.picks.fallback:
             raise ValueError("picks.fallback needs at least one ticker")
         bad = [n for n, u in self.news.feeds.items() if not str(u).startswith("https://")]

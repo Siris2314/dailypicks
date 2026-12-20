@@ -155,6 +155,21 @@ class Engine:
                 llm.unload()
             self.running = False
 
+    # ---------------------------------------------------------------- plan (core + satellite)
+
+    def plan(self) -> dict[str, Any]:
+        from .allocation import PlanSettings, ROLE_NAMES, compare, load_settings, targets
+        from .portfolio import load_overlap
+
+        p = self.cfg.plan
+        s = load_settings(self.cfg.base_dir, PlanSettings(p.risk, p.satellite_pct))
+        out: dict[str, Any] = {"risk": s.risk, "satellite_pct": s.satellite_pct, "targets": targets(s),
+                               "core": p.core, "names": ROLE_NAMES, "compare": None}
+        ov = load_overlap(self.cfg.base_dir) if load_holdings(self.cfg.base_dir) else None
+        if ov and ov.get("holdings"):
+            out["compare"] = compare(ov["holdings"], s)
+        return out
+
     # ---------------------------------------------------------------- data for the UI
 
     @property
@@ -276,6 +291,8 @@ def make_handler(engine: Engine, port: int):
                 return self._json(engine.latest())
             if path == "/api/history":
                 return self._json(engine.history())
+            if path == "/api/plan":
+                return self._json(engine.plan())
             if path == "/api/holdings":
                 from .portfolio import load_overlap
                 return self._json(load_overlap(engine.cfg.base_dir) if load_holdings(engine.cfg.base_dir) else None)
@@ -317,6 +334,14 @@ def make_handler(engine: Engine, port: int):
                     return self._json(engine.import_holdings(positions, source))
                 except ValueError as exc:
                     return self._json({"error": str(exc)}, HTTPStatus.UNPROCESSABLE_ENTITY)
+            if path == "/api/plan":
+                from .allocation import PlanSettings, save_settings
+                try:
+                    save_settings(engine.cfg.base_dir, PlanSettings(str(body.get("risk", "")),
+                                                                    float(body.get("satellite_pct", -1))))
+                except (ValueError, TypeError) as exc:
+                    return self._json({"error": str(exc)}, HTTPStatus.UNPROCESSABLE_ENTITY)
+                return self._json(engine.plan())
             if path == "/api/holdings/clear":
                 clear_holdings(engine.cfg.base_dir)
                 (engine.cfg.base_dir / "overlap.json").unlink(missing_ok=True)

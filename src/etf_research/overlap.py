@@ -115,6 +115,7 @@ class OverlapReport:
     sectors: list[dict]         # {sector, name, value, pct}
     coverage: float             # share of invested money whose sectors are known
     findings: list[Finding]
+    roles: dict[str, str] = field(default_factory=dict)   # ticker -> us / intl / bonds / satellite
 
 
 def _corr(prices: pd.DataFrame, a: str, b: str) -> float | None:

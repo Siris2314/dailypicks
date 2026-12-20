@@ -62,7 +62,8 @@ def test_daily_picks(cfg, bundle, headlines, tmp_path):
     assert r.picks[0].price and r.picks[0].numbers["ret_1w"] is not None
     # agents only see real headlines and eligible tickers
     assert llm.enums["picker"]["headline_ids"] == [h.id for h in headlines]
-    assert set(llm.enums["picker"]["ticker"]) == set(bundle.scored.index)
+    assert set(llm.enums["picker"]["ticker"]) == set(bundle.scored.index) - {"SPY"}, \
+        "SPY just copies the US core fund, so it isn't offered as a satellite pick"
     assert "Fed signals rate cuts" in llm.prompts["news_analyst"][0]
     md, js = write_reports(r, tmp_path / "reports")
     text = md.read_text(encoding="utf-8")
@@ -113,9 +114,9 @@ def test_no_news_still_picks(cfg, bundle):
 
 
 def test_overlapping_picks_are_reduced(cfg, bundle, headlines):
-    bundle.market.prices["SPY"] = bundle.market.prices["QQQ"] * 1.0001  # make SPY move exactly like QQQ
-    r = run_picks(cfg, FakeLLM(choose=["QQQ", "SPY"]), data=bundle, headlines=headlines, today=TODAY)
-    assert r.picks[0].ticker == "QQQ" and len(r.picks) == 2 and r.picks[1].ticker != "SPY"
+    bundle.market.prices["IWM"] = bundle.market.prices["QQQ"] * 1.0001  # make IWM move exactly like QQQ
+    r = run_picks(cfg, FakeLLM(choose=["QQQ", "IWM"]), data=bundle, headlines=headlines, today=TODAY)
+    assert r.picks[0].ticker == "QQQ" and len(r.picks) == 2 and r.picks[1].ticker != "IWM"
     assert any("same bet twice" in n for n in r.notes)
 
 

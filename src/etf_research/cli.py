@@ -171,6 +171,38 @@ def cmd_holdings(cfg: Config, args) -> int:
     return 0
 
 
+def cmd_plan(cfg: Config, args) -> int:
+    from .allocation import PlanSettings, ROLE_NAMES, compare, load_settings, save_settings, targets
+    from .portfolio import load_overlap
+
+    s = load_settings(cfg.base_dir, PlanSettings(cfg.plan.risk, cfg.plan.satellite_pct))
+    if args.risk or args.satellite is not None:
+        s = PlanSettings(args.risk or s.risk, s.satellite_pct if args.satellite is None else args.satellite)
+        try:
+            save_settings(cfg.base_dir, s)
+        except ValueError as exc:
+            _say(str(exc))
+            return 2
+    t = targets(s)
+    print(f"Risk: {s.risk}   Satellite cap: {s.satellite_pct:g}%\n")
+    core = cfg.plan.core
+    for role in ("us", "intl", "bonds", "satellite"):
+        fund = f" ({core[role]})" if role in core else " (daily picks)"
+        print(f"  {ROLE_NAMES[role] + fund:<34} {t[role]:5.1f}%")
+    ov = load_overlap(cfg.base_dir)
+    if ov and ov.get("holdings"):
+        c = compare(ov["holdings"], s)
+        print(f"\nYour ${c['total']:,.0f} now:")
+        for r in c["rows"]:
+            if r["role"] == "cash" and not r["now_value"]:
+                continue
+            print(f"  {r['name']:<24} now {r['now_pct']:5.1f}%  target {r['target_pct']:5.1f}%  {r['status']:<9} "
+                  f"{', '.join(r['funds'])}")
+        if c["satellite_over_cap"]:
+            print(f"\n! Satellite funds are {c['satellite_pct_now']:.0f}% of your money, above the {s.satellite_pct:g}% cap.")
+    return 0
+
+
 def cmd_news(cfg: Config, args) -> int:
     from .data.news import fetch_news
 
@@ -280,6 +312,10 @@ def build_parser() -> argparse.ArgumentParser:
     ho.add_argument("file", nargs="?", help="CSV file to import (Vanguard download or any broker)")
     ho.add_argument("--no-ai", action="store_true", help="numbers only, skip the overlap analyst")
 
+    pl = sub.add_parser("plan", help="your core/satellite targets, and how your holdings compare")
+    pl.add_argument("--risk", choices=["low", "medium", "high"])
+    pl.add_argument("--satellite", type=float, help="cap for the satellite slice, 0-30 (%%)")
+
     sub.add_parser("news", help="show the headlines the agents would read (no AI)")
 
     s = sub.add_parser("scan", help="market data and quant scores only (no AI)")
@@ -301,6 +337,6 @@ def main(argv: list[str] | None = None) -> int:
         _say(f"Config error: {exc}")
         return 2
     _setup_logging(cfg, args.verbose, to_file=args.command == "app")
-    commands = {"holdings": cmd_holdings, "setup": cmd_setup, "app": cmd_app, "run": cmd_run, "news": cmd_news, "scan": cmd_scan, "check": cmd_check,
+    commands = {"plan": cmd_plan, "holdings": cmd_holdings, "setup": cmd_setup, "app": cmd_app, "run": cmd_run, "news": cmd_news, "scan": cmd_scan, "check": cmd_check,
                 "autostart": cmd_autostart}
     return commands[args.command](cfg, args)
