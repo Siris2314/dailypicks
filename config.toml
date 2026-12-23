@@ -61,3 +61,4 @@ port = 8765
 open_browser = true      # open the dashboard when the app starts
 run_after_hour = 5       # the daily run happens on the first start after this hour (local time)
 ollama_wait_minutes = 10 # at boot, wait this long for Ollama to start before giving up
+pdf_browser = ""         # for "Export PDF": path to Chrome, Edge, Chromium or Brave; empty = find one

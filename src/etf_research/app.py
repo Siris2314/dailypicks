@@ -43,6 +43,7 @@ class Engine:
         self.next_attempt = 0.0
         self.started_at: str | None = None
         self.task = "picks"
+        self.export_lock = threading.Lock()
         self.next_evening = 0.0
 
     # ---------------------------------------------------------------- scheduling
@@ -411,6 +412,29 @@ def make_handler(engine: Engine, port: int):
                 clear_holdings(engine.cfg.base_dir)
                 (engine.cfg.base_dir / "overlap.json").unlink(missing_ok=True)
                 return self._json({"cleared": True})
+            if path == "/api/export":
+                from .pdf import PdfError, clean_sections, find_browser, print_path, render_pdf
+                try:
+                    sections = clean_sections(body.get("sections"))
+                except ValueError as exc:
+                    return self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                browser = find_browser(engine.cfg.app.pdf_browser)
+                if browser is None:   # the page falls back to the browser's own print dialog
+                    return self._json({"error": "No Chrome, Edge, Chromium or Brave browser found to make the PDF.",
+                                       "fallback": print_path(sections) + "&dialog=1"}, HTTPStatus.NOT_IMPLEMENTED)
+                if not engine.export_lock.acquire(blocking=False):
+                    return self._json({"error": "A PDF is already being made."}, HTTPStatus.CONFLICT)
+                try:
+                    pdf = render_pdf(f"http://127.0.0.1:{port}{print_path(sections)}", browser)
+                except PdfError as exc:
+                    log.warning("PDF export failed: %s", exc)
+                    return self._json({"error": str(exc), "fallback": print_path(sections) + "&dialog=1"},
+                                      HTTPStatus.NOT_IMPLEMENTED)
+                finally:
+                    engine.export_lock.release()
+                day = ((engine.latest() or {}).get("day") or date.today().isoformat())[:10]
+                return self._send(200, pdf, "application/pdf",
+                                  {"Content-Disposition": f'attachment; filename="daily-picks-{day}.pdf"'})
             if path == "/api/briefing":
                 edition = body.get("edition")
                 if edition not in ("morning", "evening"):

@@ -89,6 +89,7 @@ class AppConfig:
     open_browser: bool = True
     run_after_hour: int = 5
     ollama_wait_minutes: float = 10
+    pdf_browser: str = ""           # browser used for "Export PDF"; empty = find Edge, Chrome, Chromium or Brave
 
 
 @dataclass

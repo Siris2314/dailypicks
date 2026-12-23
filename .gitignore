@@ -18,3 +18,5 @@ config.local.toml
 # files from the earlier profile-based version of the app
 profile.json
 state.json
+# PDF exports
+daily-picks-*.pdf

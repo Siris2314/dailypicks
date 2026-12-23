@@ -113,6 +113,19 @@ and you can also type holdings in by hand. Only tickers, names, shares and value
 Read-only aggregators such as SnapTrade or Plaid can connect to Vanguard automatically, but they need a
 developer account with them and access to your Vanguard login, so they aren't built in.
 
+## Sharing a report as a PDF
+
+Press **Export PDF** at the top of the dashboard, or run `dailypicks export`. You get a clean, light-themed
+copy of the report with the charts and clickable links to every news source. It's made on your computer by a
+browser you already have (Edge on Windows; Chrome, Chromium or Brave elsewhere, or set `[app] pdf_browser`),
+using a separate throwaway browser profile. If no such browser is found, the dashboard opens the print view
+so you can use your browser's own *Save as PDF*.
+
+You choose what goes in: today's picks always, the news briefing and the market themes with the track record
+by default. **Your plan, holdings and forecast are left out unless you tick them** (or pass
+`--with-portfolio`), and so is how each pick fits what you own. The picks' own explanations can still mention
+funds you hold, so read it over before you share it.
+
 ## How it works
 
 ```
@@ -260,6 +273,7 @@ Model "thinking" is off by default: it made runs about 10 times slower without c
 | `dailypicks holdings import FILE` / `check` / `clear` | load your holdings and check them for overlap (`--no-ai`) |
 | `dailypicks run` | pick today's ETFs now, in the terminal (`--refresh`) |
 | `dailypicks brief` | write the news briefing now: `morning` or `evening` (`--notify` for a desktop notification) |
+| `dailypicks export` | save the report as a PDF to share (`-o FILE`, `--with-portfolio`, `--no-news`, `--no-market`) |
 | `dailypicks news` | show the headlines the agents would read (no AI) |
 | `dailypicks scan` | market numbers for every ETF (no AI) |
 | `dailypicks check` | verify Ollama and the model |

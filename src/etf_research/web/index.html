@@ -323,6 +323,61 @@
   /* visible by default; the animation only adds an entrance (fill-mode backwards covers the delay) */
   .reveal { animation: in .5s var(--ease) backwards; }
   @keyframes in { from { opacity: 0; transform: translateY(10px); } }
+  /* export dialog */
+  dialog.export { border: 1px solid var(--border); border-radius: var(--radius); padding: 24px 26px; width: min(460px, 92vw);
+                  background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); }
+  dialog.export::backdrop { background: rgba(15, 23, 41, .35); backdrop-filter: blur(2px); }
+  dialog.export h3 { margin: 0 0 4px; font-size: 18px; letter-spacing: -.01em; }
+  dialog.export p.sub { margin: 0 0 16px; color: var(--text-3); font-size: 13.5px; }
+  .opt { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 10px 0; border-top: 1px solid var(--border); font-size: 14.5px; cursor: pointer; }
+  .opt input { margin-top: 4px; accent-color: var(--brand); width: 16px; height: 16px; }
+  .opt small { display: block; color: var(--text-3); font-size: 12.5px; }
+  .dlg-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; align-items: center; }
+  .dlg-actions .msg { margin-right: auto; font-size: 13px; color: var(--text-3); }
+  .print-only { display: none; }
+  .pick-top { flex-wrap: wrap; row-gap: 6px; }
+  .rank, .buy, .basis, .fitpill { white-space: nowrap; }
+  #track td:not(:last-child), #track th:not(:last-child) { white-space: nowrap; }
+
+  /* print view: /?print=1 (used for the PDF export) */
+  body.print {
+    --bg: #ffffff; --surface: #ffffff; --surface-2: #f8f9fb; --border: #e3e6ec; --border-strong: #d5d9e2;
+    --text: #0f1729; --text-2: #4a5468; --text-3: #7a8396; --brand: #1f5eff; --brand-soft: #eaf0ff;
+    --up: #0e8a4f; --up-soft: #e5f6ed; --down: #c8322b; --down-soft: #fdecea; --series-1: #257de0;
+    --warn: #a85b00; --warn-soft: #fff3e0; --sc-1: #f47230; --sc-2: #00b894; --sc-3: #f2a600;
+    --s-us: #257de0; --s-intl: #f47230; --s-bonds: #00b894; --s-sat: #f2a600; --s-cash: #b8bfcc;
+    --shadow-sm: none; --shadow: none; --shadow-lg: none;
+    background: #fff; color-scheme: light;
+  }
+  body.print, body.print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.print *, body.print *::before, body.print *::after { animation: none !important; transition: none !important; }
+  body.print main { zoom: .72; }
+  body.print .pick { padding: 18px 20px; gap: 12px; }
+  body.print .chart { height: 66px; }
+  body.print .pick h3 { font-size: 17px; }
+  body.print .hero { padding-bottom: 14px; }
+  body.print .topbar, body.print #runner, body.print #error, body.print #details, body.print .row-actions,
+  body.print #pf-manual, body.print .onboard, body.print .plan-controls, body.print .more-link, body.print #pf-file { display: none !important; }
+  body.print .print-only { display: block; }
+  body.print.omit-portfolio .fitpill, body.print.omit-portfolio .fact.fit { display: none !important; }
+  body.print.omit-news #news, body.print.omit-market #market, body.print.omit-market #record,
+  body.print.omit-portfolio #plan, body.print.omit-portfolio #forecast, body.print.omit-portfolio #portfolio { display: none !important; }
+  body.print .hero { padding-top: 8px; }
+  body.print section.block { margin-top: 32px; }
+  body.print .sc p.story { display: block; -webkit-line-clamp: unset; overflow: visible; }
+  body.print .picks { align-items: start; }
+  body.print .pick { break-inside: auto; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  body.print .pick-top, body.print .ticker-row, body.print .chart, body.print .pick h3, body.print .stats,
+  body.print .sources li { break-inside: avoid; }
+  body.print .sc, body.print .theme, body.print .fact, body.print .tile, body.print .bsec li,
+  body.print tr, body.print .finding, body.print .bars, body.print .fan, body.print .mt, body.print .sect,
+  body.print .sec-head, body.print .alloc-row { break-inside: avoid; }
+  body.print .sec-head, body.print .bsec h4, body.print .ctl-label { break-after: avoid; }
+  .print-head { display: none; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 0 14px;
+                border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--text-3); }
+  body.print .print-head { display: flex; }
+  @page { margin: 12mm; }
+
   footer { margin: 56px 0 40px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-3); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   [hidden] { display: none !important; }
@@ -339,11 +394,14 @@
     <div class="brand"><div class="logo" aria-hidden="true">D</div>Daily Picks</div>
     <div class="spacer"></div>
     <span class="pill" id="status"><span class="dot"></span><span id="status-text">Loading…</span></span>
+    <button class="btn ghost" id="export" title="Save this report as a PDF to share">Export PDF</button>
     <button class="btn" id="run">Refresh picks</button>
   </div>
 </header>
 
 <main class="wrap">
+  <div class="print-head"><div class="brand"><div class="logo" aria-hidden="true">D</div>Daily Picks</div>
+    <span id="print-when"></span></div>
   <div class="hero">
     <div class="eyebrow" id="today-date"></div>
     <h1 id="title">Today's two picks</h1>
@@ -382,6 +440,7 @@
           <input type="range" id="sat" min="0" max="30" step="5" aria-label="Satellite slice, percent of everything you own">
           <output id="sat-out" class="num"></output></div></div>
       </div>
+      <p class="print-only" id="plan-print" style="margin:0 0 16px;color:var(--text-2)"></p>
       <div id="alloc"></div>
     </div>
   </section>
@@ -428,8 +487,31 @@
   </footer>
 </main>
 
+<dialog class="export" id="export-dlg">
+  <form method="dialog" id="export-form">
+    <h3>Export a PDF</h3>
+    <p class="sub">A copy of this report to share, with today's picks, the charts and links to every source.</p>
+    <label class="opt"><input type="checkbox" checked disabled><span>Today's picks</span></label>
+    <label class="opt"><input type="checkbox" name="news" checked><span>The news briefing</span></label>
+    <label class="opt"><input type="checkbox" name="market" checked><span>Market themes and track record</span></label>
+    <label class="opt"><input type="checkbox" name="portfolio"><span>Your plan, holdings and forecast
+      <small>Shows your dollar amounts, what you own and how each pick fits it. Left out unless you tick it.
+        The picks' own explanations can still mention funds you hold, so read it over before you share.</small></span></label>
+    <div class="dlg-actions"><span class="msg" id="export-msg"></span>
+      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" id="export-go" value="go">Download PDF</button></div>
+  </form>
+</dialog>
+
 <script>
 "use strict";
+const QS = new URLSearchParams(location.search);
+const PRINT = QS.get("print") === "1";
+if (PRINT) {
+  const want = new Set((QS.get("sections") || "").split(",").filter(Boolean));
+  document.body.classList.add("print", ...["news", "market", "portfolio"].filter(k => !want.has(k)).map(k => "omit-" + k));
+  document.querySelector('meta[name="color-scheme"]').content = "light";
+}
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pct = (v, d = 1) => v == null ? "—" : `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(d)}%`;
@@ -581,7 +663,7 @@ function render(r) {
       return `<li><span class="src">${esc(h.source)}</span>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(h.title)}</a>` : esc(h.title)}</li>`;
     }).join("");
     return `<article class="card pick reveal" style="animation-delay:${i * 90}ms">
-      <div class="pick-top"><span class="rank">PICK ${String(i + 1).padStart(2, "0")}</span><span class="buy">${p.fit && p.fit.label === "owned" ? "BUY MORE" : "BUY"}</span>${p.fit ? `<span class="fitpill ${esc(p.fit.label)}">${esc(p.fit.label_text)}</span>` : ""}
+      <div class="pick-top"><span class="rank">PICK ${String(i + 1).padStart(2, "0")}</span><span class="buy">${p.fit && p.fit.label === "owned" && !document.body.classList.contains("omit-portfolio") ? "BUY MORE" : "BUY"}</span>${p.fit ? `<span class="fitpill ${esc(p.fit.label)}">${esc(p.fit.label_text)}</span>` : ""}
         <span class="basis">${esc(BASIS[p.basis] || "")}</span></div>
       <div class="ticker-row"><div class="ticker">${esc(p.ticker)}</div>
         <div class="price num"><div class="v">${usd(p.price)}</div><div class="d ${tone(m.ret_1w)}">${pct(m.ret_1w)} this week</div></div></div>
@@ -657,6 +739,7 @@ async function loadHoldings() {
 
 function renderHoldings(d) {
   $("#pf-actions").hidden = !d;
+  if (PRINT) $("#portfolio").style.display = d ? "" : "none";
   if (!d) {
     $("#pf-sub").textContent = "Find overlap and duplication in what you own";
     $("#pf-body").innerHTML = `<div class="card onboard">
@@ -962,7 +1045,7 @@ function renderBriefing() {
     ${movesHtml ? `<div class="brief-data">${movesHtml}${sectorBars(m.sectors)}</div>` : ""}
     <div class="brief-grid">${sections}</div>
     <div class="grid-2 brief-bottom">${list("What it means for ETF investors", "good", b.for_investors)}${list(b.edition === "morning" ? "Watch today" : "Watch tomorrow", "", b.watch_next)}</div>
-    <details class="srcs"><summary>${b.sources.length} sources</summary><ol>${b.sources.map(s => {
+    <details class="srcs"${PRINT ? " open" : ""}><summary>${b.sources.length} sources</summary><ol>${b.sources.map(s => {
       const url = safeUrl(s.link);
       return `<li>${esc(s.source)}: ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>` : esc(s.title)}</li>`;
     }).join("")}</ol></details>
@@ -971,6 +1054,8 @@ function renderBriefing() {
 }
 
 function renderPlan(d) {
+  const RISK = {low: "Low (50% stocks)", medium: "Medium (80% stocks)", high: "High (95% stocks)"};
+  $("#plan-print").textContent = `Risk: ${RISK[d.risk] || d.risk} · Satellite slice for picks: up to ${d.satellite_pct}% of everything you own`;
   document.querySelectorAll("#risk-seg button").forEach(b => b.classList.toggle("on", b.dataset.risk === d.risk));
   $("#sat").value = d.satellite_pct; $("#sat-out").textContent = `${d.satellite_pct}%`;
   const label = (k) => k === "satellite" ? "Satellite (picks)" : d.names[k] + (d.core[k] ? ` · ${d.core[k]}` : "");
@@ -1009,10 +1094,49 @@ document.querySelectorAll("#risk-seg button").forEach(b => b.onclick = () => sav
 $("#sat").addEventListener("input", e => { $("#sat-out").textContent = `${e.target.value}%`; });
 $("#sat").addEventListener("change", e => savePlan({satellite_pct: +e.target.value}));
 
+// ---------------------------------------------------------------- export as PDF
+$("#export").onclick = () => { $("#export-msg").textContent = ""; $("#export-dlg").showModal(); };
+$("#export-go").onclick = async (ev) => {
+  ev.preventDefault();
+  const f = $("#export-form");
+  const sections = ["news", "market", "portfolio"].filter(k => f.elements[k].checked);
+  const go = $("#export-go");
+  go.disabled = true; $("#export-msg").textContent = "Making the PDF…";
+  try {
+    const r = await fetch("/api/export", {method: "POST", headers: {"Content-Type": "application/json", "X-ETF-App": "1"},
+                                          body: JSON.stringify({sections})});
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      if (e.fallback) {   // no browser to make it here: use this browser's own "Save as PDF"
+        window.open(e.fallback, "_blank");
+        $("#export-dlg").close();
+        return;
+      }
+      throw new Error(e.error || r.statusText);
+    }
+    const blob = await r.blob();
+    const name = (r.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/)?.[1] || "daily-picks.pdf";
+    const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(blob), download: name});
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    $("#export-dlg").close();
+  } catch (e) {
+    $("#export-msg").textContent = e.message;
+  } finally {
+    go.disabled = false;
+  }
+};
+
 loadPlan();
 loadHoldings();
 loadBriefings();
-poll();
+if (PRINT) {
+  $("#print-when").textContent = "Report made " + new Date().toLocaleString([], {weekday: "short", month: "short", day: "numeric",
+                                   year: "numeric", hour: "numeric", minute: "2-digit"});
+  loadLatest().then(() => { if (QS.get("dialog") === "1") setTimeout(() => window.print(), 1200); });
+} else {
+  poll();
+}
 </script>
 </body>
 </html>

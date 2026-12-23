@@ -243,6 +243,22 @@ def cmd_brief(cfg: Config, args) -> int:
     return 0
 
 
+def cmd_export(cfg: Config, args) -> int:
+    from .pdf import DEFAULT_SECTIONS, PdfError, export_standalone
+
+    sections = [s for s in DEFAULT_SECTIONS if not (s == "news" and args.no_news) and not (s == "market" and args.no_market)]
+    if args.with_portfolio:
+        sections.append("portfolio")
+    out = Path(args.output or f"daily-picks-{datetime.now():%Y-%m-%d}.pdf")
+    try:
+        out.write_bytes(export_standalone(cfg, sections))
+    except PdfError as exc:
+        _say(str(exc))
+        return 1
+    _say(f"Saved {out.resolve()}")
+    return 0
+
+
 def cmd_scan(cfg: Config, args) -> int:
     from .agents.base import PICK_COLUMNS, TABLE_LEGEND, metrics_table
     from .pipeline import load_data
@@ -347,6 +363,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("news", help="show the headlines the agents would read (no AI)")
 
+    ex = sub.add_parser("export", help="save today's report as a PDF to share")
+    ex.add_argument("-o", "--output", help="file name (default: daily-picks-DATE.pdf)")
+    ex.add_argument("--with-portfolio", action="store_true",
+                    help="include your plan, holdings and forecast (shows your dollar amounts)")
+    ex.add_argument("--no-news", action="store_true", help="leave out the news briefing")
+    ex.add_argument("--no-market", action="store_true", help="leave out market themes and the track record")
+
     br = sub.add_parser("brief", parents=[llm_opts], help="write the news briefing now (morning or end of day)")
     br.add_argument("edition", nargs="?", choices=["morning", "evening"],
                     help="default: evening after [briefing] evening_hour, otherwise morning")
@@ -371,6 +394,6 @@ def main(argv: list[str] | None = None) -> int:
         _say(f"Config error: {exc}")
         return 2
     _setup_logging(cfg, args.verbose, to_file=args.command == "app")
-    commands = {"plan": cmd_plan, "holdings": cmd_holdings, "setup": cmd_setup, "app": cmd_app, "run": cmd_run, "news": cmd_news, "brief": cmd_brief, "scan": cmd_scan, "check": cmd_check,
+    commands = {"plan": cmd_plan, "holdings": cmd_holdings, "setup": cmd_setup, "app": cmd_app, "run": cmd_run, "news": cmd_news, "brief": cmd_brief, "export": cmd_export, "scan": cmd_scan, "check": cmd_check,
                 "autostart": cmd_autostart}
     return commands[args.command](cfg, args)
