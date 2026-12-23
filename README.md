@@ -145,8 +145,9 @@ portfolio fit, and the explanations leave out any sentence about what you own. T
    if it isn't 587.
 3. Restart the app, then press **Send me a test email** (or run `dailypicks mail test`).
 
-If the test says the connection was cut before the server answered, security software is scanning outgoing
-email and dropping the login (Norton's Mail Shield does this). Turn off its outgoing email scan and try again.
+If the test says the server refused the login, the app password is wrong or belongs to another account:
+create a new one. If it says the connection was closed and the password is right, security software that
+scans outgoing email may be cutting it.
 
 ## Sharing a report as a PDF
 

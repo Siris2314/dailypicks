@@ -17,9 +17,22 @@ from .test_app import call, server  # noqa: F401  (fixture)
 class FakeSMTP:
     instances: list["FakeSMTP"] = []
 
+    esmtp_features = {"auth": " LOGIN PLAIN XOAUTH2"}
+
     def __init__(self, host, port, timeout=None, context=None):
         self.host, self.port, self.tls, self.login_as, self.sent = host, port, context is not None, None, []
+        self.mechs = []
         FakeSMTP.instances.append(self)
+
+    def ehlo_or_helo_if_needed(self):
+        pass
+
+    def auth_plain(self, challenge=None):
+        return "x"
+
+    def auth(self, mech, fn, initial_response_ok=True):
+        self.mechs.append(mech)
+        self.login(self.user, self.password)
 
     def starttls(self, context=None):
         self.tls = context is not None
@@ -95,6 +108,7 @@ def test_one_encrypted_message_per_person(smtp, mail_cfg):
     n = mailer.send(s, ["a@example.com", "b@example.com"], "Subject", "text", "<p>html</p>")
     server = smtp.instances[0]
     assert n == 2 and server.tls and server.login_as == ("me@example.com", "app-password")
+    assert server.mechs == ["PLAIN"], "one login method only, so a wrong password reads as a refusal"
     assert [m["To"] for m in server.sent] == ["a@example.com", "b@example.com"], "nobody sees the other addresses"
     assert server.sent[0]["List-Unsubscribe"] == "<mailto:me@example.com?subject=unsubscribe>"
 
@@ -177,5 +191,5 @@ def test_a_cut_connection_gets_a_plain_explanation(monkeypatch, mail_cfg):
         def login(self, user, password):
             raise mailer.smtplib.SMTPServerDisconnected("Connection unexpectedly closed")
     monkeypatch.setattr(mailer.smtplib, "SMTP", Cut)
-    with pytest.raises(mailer.MailError, match="outgoing email"):
+    with pytest.raises(mailer.MailError, match="Check the app password"):
         mailer.send(mailer.sender_from(mail_cfg), ["a@example.com"], "s", "t", "<p>h</p>")

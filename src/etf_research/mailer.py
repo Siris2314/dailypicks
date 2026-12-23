@@ -135,6 +135,20 @@ def build_message(s: Sender, to: str, subject: str, text: str, body_html: str) -
     return msg
 
 
+def _login(server: smtplib.SMTP, user: str, password: str) -> None:
+    """Log in with one method. smtplib's login() tries a second method after a refusal, and servers such as
+    Gmail close the connection after a failed login, which turns "wrong password" into a confusing
+    "connection unexpectedly closed"."""
+    server.ehlo_or_helo_if_needed()
+    offered = str(server.esmtp_features.get("auth", "")).upper().split()
+    mech = next((m for m in ("PLAIN", "LOGIN") if m in offered), None)
+    if mech is None:
+        server.login(user, password)
+        return
+    server.user, server.password = user, password
+    server.auth(mech, getattr(server, f"auth_{mech.lower()}"), initial_response_ok=mech == "PLAIN")
+
+
 def send(s: Sender, to: list[str], subject: str, text: str, body_html: str, timeout: float = 30) -> int:
     """One message per recipient over TLS (port 465) or STARTTLS (any other port). Returns how many went."""
     if not to:
@@ -147,16 +161,15 @@ def send(s: Sender, to: list[str], subject: str, text: str, body_html: str, time
             server = smtplib.SMTP(s.host, s.port, timeout=timeout)
             server.starttls(context=ctx)      # never send the password or mail unencrypted
         with server:
-            server.login(s.username, s.password)
+            _login(server, s.username, s.password)
             for addr in to:
                 server.send_message(build_message(s, addr, subject, text, body_html))
     except smtplib.SMTPAuthenticationError as exc:
         raise MailError("The email server refused the login. For Gmail and most providers, use an app "
                         "password rather than your normal password.") from exc
     except smtplib.SMTPServerDisconnected as exc:
-        raise MailError("The connection was cut before the email server answered. Security software that scans "
-                        "outgoing email (such as Norton's Mail Shield) can do this: turn off its outgoing email "
-                        "scan, then try again.") from exc
+        raise MailError("The email server closed the connection. Check the app password; if it's right and this "
+                        "keeps happening, security software that scans outgoing email may be cutting it.") from exc
     except (smtplib.SMTPException, OSError, ssl.SSLError) as exc:
         raise MailError(f"Couldn't send email: {type(exc).__name__}: {exc}") from exc
     return len(to)
