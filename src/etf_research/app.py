@@ -124,6 +124,13 @@ class Engine:
             report = self.latest()
             if not report or not report.get("picks"):
                 raise MailError("There are no picks to send yet.")
+            if any(not p.get("why_public") for p in report["picks"]):   # a report from before why_public
+                from .pipeline import public_text
+                h = load_holdings(self.cfg.base_dir)
+                held = h.tickers if h else []
+                for p in report["picks"]:
+                    p["why_public"] = p.get("why_public") or public_text(p.get("why_today", ""), held, p["ticker"]) \
+                        or p["headline"]
             subject, text, body = morning_email(report, load_briefing(self.cfg, "morning", report["day"]))
         else:
             b = load_briefing(self.cfg, "evening")
