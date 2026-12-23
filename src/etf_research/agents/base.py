@@ -31,6 +31,7 @@ PICK_COLUMNS = [
     ("rsi14", "rsi", "{:.0f}"),
     ("expense_pct", "fee%", "{:.2f}"),
     ("yield_pct", "yld%", "{:.1f}"),
+    ("fit", "fit", "{}"),          # only present when the investor's holdings are known
 ]
 
 TABLE_COLUMNS = [

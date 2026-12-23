@@ -87,8 +87,21 @@ Import what you own, and a fourth agent checks it for hidden overlap:
 
 The numbers come from code: each fund's 10 largest holdings and full sector mix (from Yahoo Finance) and a
 year of price correlation. The agent explains them in plain English and suggests what to do, e.g. "keep the
-cheaper of the two and direct new money elsewhere". The daily picks also take your holdings into account:
-they avoid funds that move almost exactly like something you already own.
+cheaper of the two and direct new money elsewhere".
+
+**The daily picks fit what you own.** Before the picker sees a fund, code checks it against your whole
+portfolio: how closely it moves with your portfolio over the past year, how much of its 10 largest holdings
+are companies you already own through your funds, and whether it leans into a sector that's already a big
+share of your stock money. Each fund gets a label:
+
+- **Duplicates a holding** or **Overlaps** heavily: kept out of the picks.
+- **Partly overlaps**: allowed, but with two picks a day **at least one must diversify**. If both ideas
+  overlap, the best one stays and the other slot goes to a fund that adds something new.
+- **Diversifies**: adds something your portfolio doesn't have much of.
+- **Add to a fund you own**: buying more of something you already hold is allowed when it's the best idea;
+  the card then says *Buy more* and shows how much of your money is already in it.
+
+Each pick card says how it fits what you own and why, with the numbers.
 
 **Getting your holdings in.** Vanguard has no public API, so the app reads the spreadsheet you can download
 from your account: sign in at vanguard.com, open the **Download center**, choose your accounts and a CSV

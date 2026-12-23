@@ -111,6 +111,12 @@
   .fact { padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border); }
   .fact .k { font-size: 12px; font-weight: 650; color: var(--text-3); margin-bottom: 2px; }
   .fact.risk { border-left: 3px solid var(--down); }
+  .fact.fit { border-left: 3px solid var(--brand); }
+  .fact.fit.diversifies { border-left-color: var(--up); } .fact.fit.partly { border-left-color: var(--warn); }
+  .fitpill { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 6px; white-space: nowrap;
+             background: var(--brand-soft); color: var(--brand); }
+  .fitpill.diversifies { background: var(--up-soft); color: var(--up); }
+  .fitpill.partly, .fitpill.overlaps, .fitpill.duplicate { background: var(--warn-soft); color: var(--warn); }
   .sources { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 14px; }
   .sources li { display: flex; gap: 10px; align-items: baseline; }
   .src { flex: none; font-size: 11px; font-weight: 700; color: var(--text-3); background: var(--surface-2);
@@ -575,7 +581,7 @@ function render(r) {
       return `<li><span class="src">${esc(h.source)}</span>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(h.title)}</a>` : esc(h.title)}</li>`;
     }).join("");
     return `<article class="card pick reveal" style="animation-delay:${i * 90}ms">
-      <div class="pick-top"><span class="rank">PICK ${String(i + 1).padStart(2, "0")}</span><span class="buy">BUY</span>
+      <div class="pick-top"><span class="rank">PICK ${String(i + 1).padStart(2, "0")}</span><span class="buy">${p.fit && p.fit.label === "owned" ? "BUY MORE" : "BUY"}</span>${p.fit ? `<span class="fitpill ${esc(p.fit.label)}">${esc(p.fit.label_text)}</span>` : ""}
         <span class="basis">${esc(BASIS[p.basis] || "")}</span></div>
       <div class="ticker-row"><div class="ticker">${esc(p.ticker)}</div>
         <div class="price num"><div class="v">${usd(p.price)}</div><div class="d ${tone(m.ret_1w)}">${pct(m.ret_1w)} this week</div></div></div>
@@ -594,6 +600,7 @@ function render(r) {
       <div class="facts">
         <div class="fact"><div class="k">What it is</div>${esc(p.what_it_is)}</div>
         <div class="fact risk"><div class="k">What could go wrong</div>${esc(p.risk)}</div>
+        ${p.fit ? `<div class="fact fit ${esc(p.fit.label)}"><div class="k">How it fits what you own</div>${esc(p.fit.reason)}</div>` : ""}
       </div>
       ${src ? `<ul class="sources">${src}</ul>` : ""}
     </article>`;

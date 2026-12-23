@@ -29,7 +29,8 @@ class Picker(Agent):
 
     def run(self, brief: NewsBrief | None, table: pd.DataFrame, max_picks: int, today: str, as_of: str,
             headline_ids: list[str], recent: list[str], avoid: dict[str, str] | None = None,
-            already: list[str] | None = None, owned: str = "") -> Picks:
+            already: list[str] | None = None, owned: str = "", portfolio_note: str = "",
+            must_diversify: bool = False, only_diversifying: bool = False) -> Picks:
         tickers = list(table.index)
         news = dumps(brief) if brief else "No news was available today. Base the pick on the market numbers."
         recent_text = ", ".join(recent) if recent else "none yet"
@@ -43,9 +44,20 @@ class Picker(Agent):
                             "Pick something different that doesn't move like it.\n")
         owned_text = ""
         if owned:
-            owned_text = ("\n## What the investor already owns\n" + owned + "\nPrefer ideas that add something "
-                          "they don't have; avoid funds that hold mostly the same companies as these. Adding to a "
-                          "fund they already own is fine when it's clearly the best idea.\n")
+            if only_diversifying:
+                rule = ("Every ETF in the table above adds something their portfolio lacks; the other pick already "
+                        "overlaps with what they own.")
+            else:
+                rule = ("The fit column says how each ETF fits what they own: 'diversifies' adds something they "
+                        "don't have, 'partly' overlaps somewhat, 'owned' means adding to a fund they already hold "
+                        "(r = correlation with their whole portfolio over the past year, '% owned' = share of the "
+                        "fund's largest holdings that they already own, 'adds' = a sector they're already heavy in). "
+                        "Funds that duplicate or heavily overlap their holdings were already removed. Prefer funds "
+                        "that diversify." + (" At least one of today's picks must be marked 'diversifies'."
+                                             if must_diversify and max_picks > 1 else "")
+                        + " Adding to a fund they already own is fine when it's clearly the best idea; then say so.")
+            owned_text = ("\n## What the investor already owns\n" + owned + "\n"
+                          + (portfolio_note + "\n" if portfolio_note else "") + rule + "\n")
         user = f"""Today is {today}. Prices are as of {as_of}.
 
 ## Today's news, analyzed

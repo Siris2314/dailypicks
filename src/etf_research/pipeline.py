@@ -46,7 +46,9 @@ def _headline(p: Pick, name: str) -> str:
     def norm(x: str) -> str:
         return " ".join(re.sub(r"[^a-z0-9]+", " ", x.lower()).split())
 
-    if len(norm(h).split()) < 5 or norm(h) in norm(name) or norm(h) in norm(p.what_it_is):
+    words = set(norm(h).split()) - {"etf", "fund", "the", "a"}
+    just_the_name = words <= set(norm(name).split()) | set(norm(p.ticker).split())
+    if len(norm(h).split()) < 5 or just_the_name or norm(h) in norm(p.what_it_is):
         first = re.split(r"(?<=[.!?])\s+", _clean_text(p.why_today), maxsplit=1)[0]
         return first or h
     return h
@@ -126,6 +128,7 @@ class PickOut:
     numbers: dict[str, float | None]
     basis: str = "news"   # news (cites headlines) | market (fits today's market) | numbers | default
     chart: list[list] = field(default_factory=list)   # [[iso date, close], ...] for the last ~3 months
+    fit: dict | None = None   # how it fits what you own (see fit.py); None without holdings
 
 
 @dataclass
@@ -285,6 +288,30 @@ def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: 
     # picks are ideas for the satellite slice: funds that just copy a core fund don't belong there
     core_like = core_equivalents(list(data.scored.index), cfg.plan.core, data.market.prices)
 
+    # how each fund fits what you own: duplicates and heavy overlaps are kept out, and with two picks a day
+    # at least one must diversify; adding to a fund you own stays allowed
+    from .fit import BLOCKING
+    fits: dict = {}
+    fit_summary = ""
+    if holdings and held:
+        progress("Checking how each fund fits what you own...")
+        try:
+            from .fit import assess_candidates
+            fits, fit_summary = assess_candidates(cfg, holdings, data.market.prices, list(data.scored.index))
+        except Exception as exc:  # never block the picks
+            log.warning("portfolio fit failed: %s", exc, exc_info=True)
+            notes.append(f"Couldn't check how today's funds fit your portfolio ({type(exc).__name__}).")
+    blocked = {t: f.reason for t, f in fits.items() if f.label in BLOCKING}
+    if fits and len([t for t in data.scored.index if t not in blocked and t not in core_like]) < 3 * cfg.picks.per_day:
+        blocked = {t: r for t, r in blocked.items() if fits[t].label == "duplicate"}  # you hold nearly everything
+
+    def diversifies(t: str) -> bool:
+        return t in fits and fits[t].label == "diversifies"
+
+    must_diversify = bool(fits) and cfg.picks.per_day > 1 and any(
+        diversifies(t) for t in data.scored.index if t not in core_like)
+    need_diversifier = False
+
     # 2-3. pick, challenge, and ask again for any slot the skeptic emptied
     want = cfg.picks.per_day
     recent = recent_tickers(history, today)
@@ -296,14 +323,19 @@ def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: 
         need = want - len(final)
         if need <= 0:
             break
-        taken = set(avoid) | {p.ticker for p in final} | core_like
+        taken = set(avoid) | {p.ticker for p in final} | core_like | set(blocked)
         table = data.scored.drop(index=[t for t in taken if t in data.scored.index])
+        if need_diversifier:
+            table = table.loc[[t for t in table.index if diversifies(t)]]
+        if fits:
+            table = table.assign(fit=[fits[t].short() if t in fits else "unknown" for t in table.index])
         if table.empty:
             break
         progress("Picker is choosing today's ETFs..." if round_ == 1 else f"Picker is finding {need} more...")
         try:
             new = Picker(llm).run(brief, table, need, today.isoformat(), as_of, list(hmap), recent, avoid,
-                                  already=[p.ticker for p in final], owned=owned_text).picks[:need]
+                                  already=[p.ticker for p in final], owned=owned_text, portfolio_note=fit_summary,
+                                  must_diversify=must_diversify, only_diversifying=need_diversifier).picks[:need]
         except LLMError as exc:
             log.warning("%s", exc)
             notes.append(f"The picker failed ({exc}).")
@@ -315,7 +347,20 @@ def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: 
             dropped.append({"ticker": p.ticker, "idea": p.headline, "reason": reason})
             avoid[p.ticker] = reason
         new = [p for p in new if p.ticker not in dups]
+        for p in [p for p in new if p.ticker in blocked]:  # only if the screen was relaxed above
+            dropped.append({"ticker": p.ticker, "idea": p.headline, "reason": blocked[p.ticker]})
+            avoid[p.ticker] = blocked[p.ticker]
+        new = [p for p in new if p.ticker not in blocked]
+        if must_diversify and not any(diversifies(p.ticker) for p in final + new) and len(final) + len(new) >= want:
+            keep = new[:max(0, want - 1 - len(final))]   # keep the best idea; the last slot must diversify
+            for p in new[len(keep):]:
+                reason = ("Your other pick already overlaps with what you own, so this slot goes to a fund "
+                          "that adds something new.")
+                dropped.append({"ticker": p.ticker, "idea": p.headline, "reason": reason})
+                avoid[p.ticker] = reason
+            new = keep
         if not new:
+            need_diversifier = must_diversify and not any(diversifies(p.ticker) for p in final)
             continue
         progress("Skeptic is checking the picks...")
         try:
@@ -332,10 +377,13 @@ def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: 
                 avoid[p.ticker] = verdicts[p.ticker].reason
             else:
                 final.append(p)
+        need_diversifier = must_diversify and not any(diversifies(p.ticker) for p in final)
 
     # 4. never leave a slot empty: the broad market first, then the strongest non-overlapping fund
     if not final:
         fb = _fallback_pick(cfg, data)
+        if fb is not None and fb.ticker in blocked:
+            fb = None   # it would duplicate what you own; fill the slot by the numbers below instead
         if fb is not None:
             final.append(fb)
             basis[fb.ticker] = "default"
@@ -346,9 +394,15 @@ def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: 
             continue
         if held and duplicates_of_holdings([t], held, data.market.prices):
             continue
+        if t in blocked or (must_diversify and len(final) == want - 1 and not diversifies(t)
+                            and not any(diversifies(p.ticker) for p in final)):
+            continue
         if len(_without_overlaps(final + [_by_numbers(data, t)], data.market.prices, [])) > len(final):
             final.append(_by_numbers(data, t))
             basis[t] = "numbers"
+    if not final and (fb := _fallback_pick(cfg, data)) is not None:
+        final.append(fb)   # last resort, even if you already own something like it
+        basis[fb.ticker] = "default"
     if not final:
         raise ValueError("No pick could be made: no fallback fund has price data.")
 
@@ -365,7 +419,8 @@ def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: 
             conviction=p.conviction,
             headline_ids=ids, price=data.price(p.ticker),
             numbers=_numbers(data.scored, data.metrics, p.ticker), basis=kind,
-            chart=_chart(data.market.prices, p.ticker)))
+            chart=_chart(data.market.prices, p.ticker),
+            fit=fits[p.ticker].to_dict() if p.ticker in fits else None))
 
     prices_now = {t: float(v) for t, v in data.metrics["price"].items()}
     track, summary = track_record(history, prices_now, data.price("SPY"), today, as_of)

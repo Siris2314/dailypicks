@@ -44,7 +44,8 @@ def render_markdown(r: DailyPicks) -> str:
         parts.append(f"## {i}. Buy {p.ticker}: {p.headline}")
         parts.append(f"{p.why_today}\n\n- **What it is:** {p.what_it_is} ({p.name})\n- **Risk:** {p.risk}\n"
                      f"- **Give it:** {HORIZON.get(p.horizon, p.horizon)} · conviction {p.conviction}/5 · "
-                     f"price {price} · fee {p.numbers.get('expense_pct') or 0:.2f}%/yr")
+                     f"price {price} · fee {p.numbers.get('expense_pct') or 0:.2f}%/yr"
+                     + (f"\n- **Fit with what you own:** {p.fit['label_text']}. {p.fit['reason']}" if p.fit else ""))
         cited = [hmap[i_] for i_ in p.headline_ids if i_ in hmap]
         if cited:
             parts.append("**Based on:**\n" + "\n".join(

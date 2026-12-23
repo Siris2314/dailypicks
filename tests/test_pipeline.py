@@ -188,8 +188,9 @@ def test_picks_avoid_duplicating_what_you_own(cfg, bundle, headlines, monkeypatc
     h = Holdings([Position("QQQ", value=1000.0)])
     r = run_picks(cfg, llm, data=bundle, headlines=headlines, holdings=h, today=TODAY)
     assert "GLD" not in [p.ticker for p in r.picks] and len(r.picks) == 2
-    assert any(d["ticker"] == "GLD" and "you already own" in d["reason"] for d in r.dropped)
+    assert "GLD" not in llm.enums["picker"]["ticker"], "a duplicate of a holding is screened out before the picker"
     assert "What the investor already owns" in llm.prompts["picker"][0] and "QQQ" in llm.prompts["picker"][0]
+    assert " | fit" in llm.prompts["picker"][0], "the picker sees how each fund fits the portfolio"
     assert r.portfolio == {"report": {"total": 1000.0}}
 
 
