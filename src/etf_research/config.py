@@ -69,6 +69,15 @@ class PlanConfig:
 
 
 @dataclass
+class BriefingConfig:
+    morning: bool = True            # a morning briefing of the news, written after the morning picks
+    evening: bool = True            # an end-of-day wrap
+    evening_hour: int = 17          # the wrap is written on the first check after this hour (local time)
+    notify_evening: bool = True     # desktop notification when the end-of-day wrap is ready
+    notify_morning: bool = False
+
+
+@dataclass
 class OutputConfig:
     reports_dir: str = "reports"
 
@@ -89,6 +98,7 @@ class Config:
     news: NewsConfig = field(default_factory=NewsConfig)
     picks: PicksConfig = field(default_factory=PicksConfig)
     plan: PlanConfig = field(default_factory=PlanConfig)
+    briefing: BriefingConfig = field(default_factory=BriefingConfig)
     output: OutputConfig = field(default_factory=OutputConfig)
     app: AppConfig = field(default_factory=AppConfig)
     base_dir: Path = field(default_factory=Path.cwd)
@@ -112,6 +122,8 @@ class Config:
         bad = [n for n, u in self.news.feeds.items() if not str(u).startswith("https://")]
         if bad:
             raise ValueError(f"news feeds must be https:// URLs: {bad}")
+        if not 0 <= self.briefing.evening_hour <= 23:
+            raise ValueError("briefing.evening_hour must be an hour from 0 to 23")
         if self.app.host not in ("127.0.0.1", "localhost", "::1"):
             raise ValueError("app.host must be a local address; the app has no login")
 

@@ -44,6 +44,14 @@ satellite_pct = 15       # cap on the satellite slice, 0-30 (% of everything you
 # Funds you already own that do the same job (e.g. VOO or VTSAX for US stocks) count as core automatically.
 core = { us = "VTI", intl = "VXUS", bonds = "BND" }
 
+[briefing]
+# The news, synthesized: finance and world headlines grouped into a few points, each linked to its sources.
+morning = true           # a morning briefing, written right after the morning picks
+evening = true           # an end-of-day wrap of the day's news and how markets closed
+evening_hour = 17        # the wrap is written on the first check after this hour (local time)
+notify_evening = true    # desktop notification when the end-of-day wrap is ready
+notify_morning = false
+
 [output]
 reports_dir = "reports"
 

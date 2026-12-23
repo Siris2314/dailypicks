@@ -187,6 +187,49 @@
                 color: var(--text); font: inherit; min-width: 0; }
   .form-err { color: var(--down); font-size: 14px; margin-top: 8px; }
 
+  /* news briefing */
+  .seg.sm button { padding: 5px 12px; font-size: 13.5px; font-weight: 600; }
+  .brief { padding: 26px 28px; }
+  @media (max-width: 520px) { .brief { padding: 18px; } }
+  .brief-tag { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+  .brief h3 { margin: 6px 0 10px; font-size: clamp(20px, 2.6vw, 26px); line-height: 1.25; letter-spacing: -.02em; font-weight: 720; max-width: 860px; }
+  .brief .lede { margin: 0; color: var(--text-2); font-size: 16px; max-width: 860px; }
+  .cites { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: 1px; margin-left: 4px; }
+  a.cite, span.cite { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 650; line-height: 1;
+            color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px;
+            text-decoration: none; white-space: nowrap; transition: border-color .15s, color .15s; }
+  a.cite:hover { color: var(--brand); border-color: var(--brand); text-decoration: none; }
+  .cite .n { color: var(--text-3); font-weight: 700; }
+  .brief-data { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; margin-top: 22px; align-items: start; }
+  @media (max-width: 860px) { .brief-data { grid-template-columns: 1fr; } }
+  .mkt { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; margin-bottom: 8px; }
+  .mt { display: grid; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border); min-width: 0; }
+  .brief-data .bars { padding: 14px 18px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+  .mt .k { font-size: 12px; color: var(--text-3); font-weight: 600; white-space: nowrap; }
+  .mt .v { font-size: 15px; font-weight: 700; }
+  .mt .v small { font-size: 12px; font-weight: 600; color: var(--text-3); margin-left: 4px; }
+  .mkt-cap { font-size: 12.5px; color: var(--text-3); }
+  .sect { display: grid; grid-template-columns: minmax(96px, 170px) 1fr 52px; gap: 4px 10px; align-items: center; font-size: 13px; margin: 3px 0; }
+  .sect .track { position: relative; height: 10px; }
+  .sect .track::before { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--border-strong); }
+  .sect .fill { position: absolute; top: 0; height: 100%; border-radius: 3px; }
+  .sect .fill.up { background: var(--up); } .sect .fill.down { background: var(--down); }
+  .sect .val { text-align: right; font-weight: 650; }
+  .brief-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 8px 36px; margin-top: 22px; }
+  .bsec h4 { margin: 14px 0 8px; font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3);
+             padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  .bsec ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+  .bsec li { font-size: 14.5px; color: var(--text-2); }
+  .bsec li b { color: var(--text); font-weight: 650; }
+  .brief-bottom { margin-top: 22px; }
+  .brief-bottom ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 8px; font-size: 14.5px; }
+  .fact.good { border-left: 3px solid var(--brand); }
+  details.srcs { margin-top: 18px; font-size: 14px; }
+  details.srcs summary { cursor: pointer; color: var(--text-2); font-weight: 600; }
+  details.srcs ol { margin: 10px 0 0; padding-left: 22px; display: grid; gap: 6px; }
+  details.srcs li { color: var(--text-3); } details.srcs li a { color: var(--text); }
+  .brief-foot { margin-top: 14px; font-size: 12.5px; color: var(--text-3); }
+
   /* scenario colors: categorical slots 2-4 (slot 1 is the forecast band) */
   :root { --sc-1: #f47230; --sc-2: #00b894; --sc-3: #f2a600; }
   @media (prefers-color-scheme: dark) { :root { --sc-1: #e76624; --sc-2: #00a888; --sc-3: #d28e05; } }
@@ -312,6 +355,15 @@
 
   <div class="picks" id="picks"></div>
 
+  <section class="block" id="news">
+    <div class="sec-head"><h2>The news, synthesized</h2><span id="nw-sub">Finance and world news · every point links to its sources</span>
+      <div class="row-actions"><div class="seg sm" id="nw-seg" role="tablist">
+        <button data-ed="morning" role="tab">Morning</button><button data-ed="evening" role="tab">End of day</button></div>
+        <button class="btn" id="nw-update" title="Read the latest headlines and write this edition again">Update</button></div></div>
+    <div class="card brief" id="brief"><div class="skel" style="height:14px;width:30%"></div>
+      <div class="skel" style="height:28px;width:70%;margin-top:12px"></div><div class="skel" style="height:60px;margin-top:12px"></div></div>
+  </section>
+
   <section class="block" id="plan">
     <div class="sec-head"><h2>Your plan</h2><span>A steady core, plus a small slice for the daily picks</span></div>
     <div class="card plan">
@@ -382,7 +434,9 @@ const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? u : null;
 const HORIZON = {weeks: "Weeks", months: "Months", years: "Years"};
 const BASIS = {news: "From today's news", market: "Fits today's market", numbers: "By the numbers", default: "Steady default"};
 const STEPS = [["Prices", /Downloading prices/], ["Economy", /economic data/], ["News", /Reading the news/],
-               ["Analyst", /News analyst/], ["Holdings", /Overlap analyst/], ["Scenarios", /Scenario analyst/], ["Picker", /Picker/], ["Skeptic", /Skeptic/], ["Done", /^Done/]];
+               ["Analyst", /News analyst/], ["Holdings", /Overlap analyst/], ["Scenarios", /Scenario analyst/], ["Picker", /Picker/], ["Skeptic", /Skeptic/],
+               ["Briefing", /News editor/], ["Done", /^Done/]];
+const BRIEF_STEPS = [["News", /Reading the news/], ["Markets", /how markets moved/], ["Editor", /News editor/], ["Done", /^Done/]];
 
 async function api(path, body) {
   const opts = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json", "X-ETF-App": "1"},
@@ -417,7 +471,9 @@ async function poll() {
       st.last_run ? `Updated ${new Date(st.last_run.date + "T12:00").toLocaleDateString(undefined, {month: "short", day: "numeric"})}` : "No picks yet";
   $("#run").disabled = st.running;
   $("#runner").hidden = !st.running;
-  if (st.running) renderSteps(st.progress);
+  if (st.running) renderSteps(st.progress, st.task === "briefing" ? BRIEF_STEPS : STEPS);
+  $("#nw-update").disabled = st.running;
+  eveningHour = st.evening_hour ?? eveningHour;
   const err = $("#error");
   err.hidden = !st.error || st.running;
   if (st.error) err.innerHTML = `<strong>The last run didn't finish.</strong> ${esc(st.error)}<br>
@@ -425,7 +481,7 @@ async function poll() {
      (<code>ollama pull ${esc(st.model)}</code>). The app tries again in 30 minutes.</span>`;
   const latest = st.last_run ? st.last_run.report : null;
   if (!st.running && latest !== lastReport) await loadLatest();
-  if (!st.running && wasRunning) loadHoldings();
+  if (!st.running && wasRunning) { loadHoldings(); loadBriefings(); }
   wasRunning = st.running;
   if (lastReport === null && !st.running) {
     $("#picks").innerHTML = `<div class="card empty" style="grid-column:1/-1"><b>No picks yet</b>
@@ -435,11 +491,11 @@ async function poll() {
   timer = setTimeout(poll, st.running ? 1500 : 30000);
 }
 
-function renderSteps(progress) {
+function renderSteps(progress, steps = STEPS) {
   const msgs = progress.map(p => p.message);
   let reached = -1;
-  STEPS.forEach(([, re], i) => { if (msgs.some(m => re.test(m))) reached = i; });
-  $("#steps").innerHTML = STEPS.map(([name], i) =>
+  steps.forEach(([, re], i) => { if (msgs.some(m => re.test(m))) reached = i; });
+  $("#steps").innerHTML = steps.map(([name], i) =>
     `<span class="step ${i < reached ? "done" : i === reached ? "active" : ""}">${i < reached ? "✓ " : ""}${name}</span>`).join("");
   $("#log").innerHTML = progress.slice(-2).map(p => `<li>${esc(p.time)} · ${esc(p.message)}</li>`).join("");
 }
@@ -820,6 +876,93 @@ function stack(parts) {
     parts.filter(p => p.pct > 0).map(p => `<span style="flex-basis:${p.pct}%;background:var(${p.color})" title="${esc(p.label)}: ${p.pct.toFixed(1)}%">${p.pct >= 7 ? p.pct.toFixed(0) + "%" : ""}</span>`).join("")}</div>`;
 }
 
+// ---------------------------------------------------------------- the news, synthesized
+let briefings = {}, edition = null, eveningHour = 17;
+async function loadBriefings() {
+  try { briefings = await api("/api/briefings") || {}; } catch { return; }
+  if (!edition) {
+    const m = briefings.morning, e = briefings.evening;
+    edition = location.hash === "#news" && e ? "evening" : (e && (!m || e.generated > m.generated)) ? "evening" : "morning";
+  }
+  renderBriefing();
+  if (location.hash === "#news") { $("#news").scrollIntoView(); history.replaceState(null, "", location.pathname); }
+}
+document.querySelectorAll("#nw-seg button").forEach(b => b.onclick = () => { edition = b.dataset.ed; renderBriefing(); });
+$("#nw-update").onclick = async () => {
+  try { await api("/api/briefing", {edition}); } catch (e) { alert(e.message); }
+  poll();
+};
+
+function cites(b, ns) {
+  const by = Object.fromEntries(b.sources.map(s => [s.n, s]));
+  const chips = (ns || []).map(n => by[n]).filter(Boolean).map(s => {
+    const url = safeUrl(s.link), title = esc(`${s.title} (${s.source})`);
+    const inner = `<span class="n">${s.n}</span>${esc(s.source)}`;
+    return url ? `<a class="cite" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${title}">${inner}</a>`
+               : `<span class="cite" title="${title}">${inner}</span>`;
+  });
+  return chips.length ? `<span class="cites">${chips.join("")}</span>` : "";
+}
+
+function moveTile(i) {
+  if (i.kind === "yield") {
+    const bp = Math.round(i.change * 100);
+    return `<div class="mt"><span class="k">10-yr Treasury yield</span><span class="v">${i.last.toFixed(2)}%<small>${bp ? (bp > 0 ? "+" : "−") + Math.abs(bp) + " bp" : "unch."}</small></span></div>`;
+  }
+  if (i.kind === "level")
+    return `<div class="mt"><span class="k">Fear index (VIX)</span><span class="v">${i.last.toFixed(1)}<small>${i.change >= 0 ? "+" : "−"}${Math.abs(i.change).toFixed(1)}</small></span></div>`;
+  return `<div class="mt"><span class="k">${esc(i.label)}</span><span class="v ${tone(i.change_pct)}">${pct(i.change_pct / 100, 2)}</span></div>`;
+}
+
+function sectorBars(sectors) {
+  if (!sectors || !sectors.length) return "";
+  const max = Math.max(...sectors.map(s => Math.abs(s.change_pct)), 0.5);
+  return `<div class="bars"><h4>Sectors</h4><div class="sub">US stock sectors, best to worst</div>
+    ${sectors.map(s => {
+      const w = Math.abs(s.change_pct) / max * 50, up = s.change_pct >= 0;
+      return `<div class="sect"><span>${esc(s.label)}</span><span class="track"><span class="fill ${up ? "up" : "down"}"
+        style="${up ? "left:50%" : `left:${50 - w}%`};width:${w}%"></span></span><span class="val ${tone(s.change_pct)}">${pct(s.change_pct / 100)}</span></div>`;
+    }).join("")}</div>`;
+}
+
+function renderBriefing() {
+  document.querySelectorAll("#nw-seg button").forEach(b => b.classList.toggle("on", b.dataset.ed === edition));
+  const b = briefings[edition], box = $("#brief");
+  if (!b) {
+    const when = edition === "morning" ? "The morning briefing is written right after the morning picks."
+      : `The end-of-day wrap is written after ${new Date(2000, 0, 1, eveningHour).toLocaleTimeString([], {hour: "numeric"})}, with a desktop notification.`;
+    box.innerHTML = `<div class="empty"><b>No ${edition === "morning" ? "morning briefing" : "end-of-day wrap"} yet</b>${when}
+      Press “Update” to write one now.</div>`;
+    return;
+  }
+  const gen = new Date(b.generated);
+  const isToday = gen.toDateString() === new Date().toDateString();
+  const when = gen.toLocaleString([], {weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+  const m = b.moves;
+  let movesHtml = "";
+  if (m && m.items.length) {
+    const session = new Date(m.session + "T12:00").toLocaleDateString([], {weekday: "long", month: "short", day: "numeric"});
+    movesHtml = `<div><div class="mkt num">${m.items.map(moveTile).join("")}</div>
+      <div class="mkt-cap">One-day moves, ${esc(session)} close${b.edition === "morning" ? " (the last full trading day)" : ""}. Computed from prices, not by the AI.</div></div>`;
+  }
+  const sections = b.sections.map(s => `<div class="bsec"><h4>${esc(s.name)}</h4><ul>${s.points.map(p =>
+      `<li><b>${esc(p.title.replace(/[\s.!?:;,]+$/, ""))}.</b> ${esc(p.text)}${cites(b, p.cites)}</li>`).join("")}</ul></div>`).join("");
+  const list = (title, cls, items) => items && items.length ? `<div class="fact ${cls}"><div class="k">${title}</div><ul>${items.map(x =>
+      `<li>${esc(x.text)}${cites(b, x.cites)}</li>`).join("")}</ul></div>` : "";
+  box.innerHTML = `<div class="brief-tag">${esc(b.label)} · ${esc(when)}${isToday ? "" : " · not today"}</div>
+    <h3>${esc(b.headline)}</h3>
+    <p class="lede">${esc(b.summary)}${cites(b, b.summary_cites)}</p>
+    ${movesHtml ? `<div class="brief-data">${movesHtml}${sectorBars(m.sectors)}</div>` : ""}
+    <div class="brief-grid">${sections}</div>
+    <div class="grid-2 brief-bottom">${list("What it means for ETF investors", "good", b.for_investors)}${list(b.edition === "morning" ? "Watch today" : "Watch tomorrow", "", b.watch_next)}</div>
+    <details class="srcs"><summary>${b.sources.length} sources</summary><ol>${b.sources.map(s => {
+      const url = safeUrl(s.link);
+      return `<li>${esc(s.source)}: ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>` : esc(s.title)}</li>`;
+    }).join("")}</ol></details>
+    <div class="brief-foot">Synthesized from ${b.read.headlines} headlines across ${b.read.sources} news sources${b.model ? ` by ${esc(b.model)}` : ""} on this computer.
+      AI summaries can get details wrong; the links go to the original reporting.${(b.notes || []).map(n => `<br>${esc(n)}`).join("")}</div>`;
+}
+
 function renderPlan(d) {
   document.querySelectorAll("#risk-seg button").forEach(b => b.classList.toggle("on", b.dataset.risk === d.risk));
   $("#sat").value = d.satellite_pct; $("#sat-out").textContent = `${d.satellite_pct}%`;
@@ -861,6 +1004,7 @@ $("#sat").addEventListener("change", e => savePlan({satellite_pct: +e.target.val
 
 loadPlan();
 loadHoldings();
+loadBriefings();
 poll();
 </script>
 </body>

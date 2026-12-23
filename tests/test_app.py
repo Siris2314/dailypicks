@@ -155,7 +155,7 @@ def test_run_frees_gpu_memory_afterwards(cfg, monkeypatch, fails):
     def fake_run_once(cfg_, llm_, progress):
         if fails:
             raise RuntimeError("boom")
-        return type("R", (), {"picks": [type("P", (), {"ticker": "SPY"})()]})(), None, None
+        return type("R", (), {"picks": [type("P", (), {"ticker": "SPY"})()], "headlines": []})(), None, None
 
     monkeypatch.setattr(app_mod, "run_once", fake_run_once)
     engine.running = True

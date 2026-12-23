@@ -91,3 +91,39 @@ class Scenario(BaseModel):
 
 class Scenarios(BaseModel):
     scenarios: list[Scenario] = Field(min_length=3, max_length=3, description="Downside, base case, upside")
+
+
+# ---------------------------------------------------------------- news briefings (morning and end of day)
+
+BriefSection = Literal["markets", "economy", "world", "business"]
+
+
+class BriefPoint(BaseModel):
+    section: BriefSection = Field(description="markets = stock, bond, commodity and currency moves; economy = "
+                                              "jobs, inflation, central banks, government budgets and debt; world = "
+                                              "wars, elections, diplomacy, trade, disasters; business = companies "
+                                              "and whole industries")
+    title: str = Field(description="A short headline for this point, under 10 words")
+    text: str = Field(description="1-2 plain sentences: what happened and why it matters to investors")
+    headline_ids: list[str] = Field(min_length=1, max_length=4,
+                                    description="Ids of the headlines this point is based on")
+
+
+class CitedLine(BaseModel):
+    text: str = Field(description="One plain sentence")
+    headline_ids: list[str] = Field(min_length=1, max_length=3, description="Ids of the headlines behind it")
+
+
+class Briefing(BaseModel):
+    headline: str = Field(description="The main story in one sentence, under 20 words")
+    summary: str = Field(description="2-3 plain sentences covering the biggest finance and world news")
+    headline_ids: list[str] = Field(min_length=1, max_length=5, description="Ids of the headlines the summary uses")
+    points: list[BriefPoint] = Field(min_length=3, max_length=10,
+                                     description="The stories that matter, most important first within each section")
+    for_investors: list[CitedLine] = Field(min_length=1, max_length=3,
+                                           description="What the news means for someone who owns ETFs: name the "
+                                                       "kinds of funds it could help or hurt (e.g. chip stock "
+                                                       "funds, bond funds, international funds) and why. Not "
+                                                       "things to watch, and no buy or sell instructions.")
+    watch_next: list[CitedLine] = Field(min_length=1, max_length=3,
+                                        description="Scheduled events or open questions to watch next")

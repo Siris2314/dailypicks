@@ -39,6 +39,28 @@ bonds), bond funds by name, and anything that moves almost exactly like the core
 themselves can be changed in `config.toml` (`[plan] core`). The daily picks are satellite ideas, so funds that
 just copy a core fund are no longer offered as picks.
 
+## The news, synthesized: morning briefing and end-of-day wrap
+
+A sixth agent, the **news editor**, turns the finance and world headlines into a short briefing: one-line
+headline, a summary, and a few points under Markets, Economy and central banks, World, and Companies and
+industries, then what it means for ETF investors and what to watch next. World news is in because wars,
+elections, trade fights and disasters move markets too.
+
+**Every point is cited.** The editor may only cite headlines it was shown (Ollama enforces the list), code
+turns each citation into a numbered link to the original article, and anything that cites nothing is
+dropped. Market moves (S&P 500, Nasdaq, bonds, gold, oil, the dollar, the 10-year yield, the VIX and the
+11 stock sectors) are computed from prices, not written by the model.
+
+- **Morning briefing:** written right after the morning picks, from the same headlines.
+- **End-of-day wrap:** written on the first check after 5 PM (`[briefing] evening_hour`), with fresh
+  headlines and that day's closing moves, then a **desktop notification**; click it to open the dashboard.
+  It uses what your system already has: a Windows toast through the built-in PowerShell, `osascript` on
+  macOS, `notify-send` on Linux.
+
+Write one by hand with `dailypicks brief evening --notify` (or `morning`). Briefings are saved in
+`briefings/`, which git ignores. Turn editions or notifications off in the `[briefing]` section of
+`config.toml`.
+
 ## Where your money could go: scenarios, not predictions
 
 A fifth agent, the **scenario analyst**, reads the day's news themes and what your portfolio is made of, and
@@ -224,6 +246,7 @@ Model "thinking" is off by default: it made runs about 10 times slower without c
 | `dailypicks plan` | your core/satellite targets and how your holdings compare (`--risk`, `--satellite`) |
 | `dailypicks holdings import FILE` / `check` / `clear` | load your holdings and check them for overlap (`--no-ai`) |
 | `dailypicks run` | pick today's ETFs now, in the terminal (`--refresh`) |
+| `dailypicks brief` | write the news briefing now: `morning` or `evening` (`--notify` for a desktop notification) |
 | `dailypicks news` | show the headlines the agents would read (no AI) |
 | `dailypicks scan` | market numbers for every ETF (no AI) |
 | `dailypicks check` | verify Ollama and the model |

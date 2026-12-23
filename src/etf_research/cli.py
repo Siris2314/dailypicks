@@ -1,9 +1,10 @@
-"""Command line: `dailypicks setup | app | run | news | scan | check | autostart` (also `etf-research`)."""
+"""Command line: `dailypicks setup | app | run | brief | plan | holdings | news | scan | check | autostart` (also `etf-research`)."""
 from __future__ import annotations
 
 import argparse
 import logging
 import sys
+from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -216,6 +217,32 @@ def cmd_news(cfg: Config, args) -> int:
     return 0 if headlines else 1
 
 
+def cmd_brief(cfg: Config, args) -> int:
+    from .briefing import BriefingError, build_briefing, notification_text, render_markdown, save_briefing
+    from .llm import LLMError, OllamaLLM
+    from .notify import notify
+
+    edition = args.edition or ("evening" if datetime.now().hour >= cfg.briefing.evening_hour else "morning")
+    llm = OllamaLLM(cfg.ollama)
+    try:
+        llm.check()
+        data = build_briefing(cfg, llm, edition, progress=_say)
+    except (LLMError, BriefingError) as exc:
+        _say(str(exc))
+        return 1
+    finally:
+        if cfg.ollama.unload_after_run:
+            llm.unload()
+    path = save_briefing(cfg, data)
+    print("\n" + render_markdown(data))
+    for n in data["notes"]:
+        _say(n)
+    _say(f"Saved {path.with_suffix('.md')}")
+    if args.notify:
+        notify(*notification_text(data), f"http://127.0.0.1:{cfg.app.port}/#news")
+    return 0
+
+
 def cmd_scan(cfg: Config, args) -> int:
     from .agents.base import PICK_COLUMNS, TABLE_LEGEND, metrics_table
     from .pipeline import load_data
@@ -271,6 +298,8 @@ def cmd_autostart(cfg: Config, args) -> int:
         print(f"Installed: {path}\nThe app will start each time you log in and pick ETFs every morning.\n"
               "Remove it any time with: dailypicks autostart remove")
     elif args.action == "remove":
+        from .notify import remove_registration
+        remove_registration()
         path = autostart.remove()
         print(f"Removed {path}" if path else "Autostart wasn't installed.")
     else:
@@ -318,6 +347,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("news", help="show the headlines the agents would read (no AI)")
 
+    br = sub.add_parser("brief", parents=[llm_opts], help="write the news briefing now (morning or end of day)")
+    br.add_argument("edition", nargs="?", choices=["morning", "evening"],
+                    help="default: evening after [briefing] evening_hour, otherwise morning")
+    br.add_argument("--notify", action="store_true", help="also show a desktop notification")
+
     s = sub.add_parser("scan", help="market data and quant scores only (no AI)")
     s.add_argument("--refresh", action="store_true")
     s.add_argument("--top", type=int, default=20)
@@ -337,6 +371,6 @@ def main(argv: list[str] | None = None) -> int:
         _say(f"Config error: {exc}")
         return 2
     _setup_logging(cfg, args.verbose, to_file=args.command == "app")
-    commands = {"plan": cmd_plan, "holdings": cmd_holdings, "setup": cmd_setup, "app": cmd_app, "run": cmd_run, "news": cmd_news, "scan": cmd_scan, "check": cmd_check,
+    commands = {"plan": cmd_plan, "holdings": cmd_holdings, "setup": cmd_setup, "app": cmd_app, "run": cmd_run, "news": cmd_news, "brief": cmd_brief, "scan": cmd_scan, "check": cmd_check,
                 "autostart": cmd_autostart}
     return commands[args.command](cfg, args)

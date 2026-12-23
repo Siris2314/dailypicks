@@ -42,6 +42,8 @@ class Engine:
         self.ollama_ok: bool | None = None
         self.next_attempt = 0.0
         self.started_at: str | None = None
+        self.task = "picks"
+        self.next_evening = 0.0
 
     # ---------------------------------------------------------------- scheduling
 
@@ -51,24 +53,77 @@ class Engine:
         last = (load_history(self.cfg.base_dir).get("last_run") or {}).get("date")
         return last != date.today().isoformat() and datetime.now().hour >= self.cfg.app.run_after_hour
 
+    def evening_due(self, now: datetime | None = None) -> bool:
+        from .briefing import briefings_dir
+        now = now or datetime.now()
+        b = self.cfg.briefing
+        if not b.evening or self.running or time.time() < self.next_evening or now.hour < b.evening_hour:
+            return False
+        return not (briefings_dir(self.cfg) / f"{now.date().isoformat()}-evening.json").exists()
+
     def scheduler(self, stop: threading.Event) -> None:
         while not stop.is_set():
             try:
                 if self.due():
                     self.start(reason="morning run")
+                elif self.evening_due():
+                    self.start_briefing("evening", reason="end of day")
             except Exception:  # never let the scheduler thread die
                 log.exception("scheduler error")
             stop.wait(60)
 
-    def start(self, reason: str) -> bool:
+    def _claim(self, task: str) -> bool:
+        """Only one job uses the model at a time."""
         with self.lock:
             if self.running:
                 return False
-            self.running, self.error, self.progress = True, None, []
+            self.running, self.error, self.progress, self.task = True, None, [], task
             self.started_at = datetime.now().isoformat(timespec="seconds")
+            return True
+
+    def start(self, reason: str) -> bool:
+        if not self._claim("picks"):
+            return False
         log.info("starting run (%s)", reason)
         threading.Thread(target=self._run, daemon=True, name="picks-run").start()
         return True
+
+    def start_briefing(self, edition: str, reason: str) -> bool:
+        if not self._claim("briefing"):
+            return False
+        log.info("writing the %s briefing (%s)", edition, reason)
+        threading.Thread(target=self._brief, args=(edition,), daemon=True, name="briefing").start()
+        return True
+
+    def _write_briefing(self, llm, edition: str, **kw) -> dict[str, Any]:
+        from .briefing import build_briefing, notification_text, save_briefing
+        from .notify import notify
+
+        data = build_briefing(self.cfg, llm, edition, progress=self._say, **kw)
+        save_briefing(self.cfg, data)
+        b = self.cfg.briefing
+        if (b.notify_evening if edition == "evening" else b.notify_morning):
+            title, body = notification_text(data)
+            if notify(title, body, f"http://127.0.0.1:{self.cfg.app.port}/#news"):
+                self._say("Sent a desktop notification.")
+        return data
+
+    def _brief(self, edition: str) -> None:
+        llm = None
+        try:
+            llm = self.wait_for_ollama()
+            self._write_briefing(llm, edition)
+            self._say(f"Done: the {'end-of-day wrap' if edition == 'evening' else 'morning briefing'} is ready.")
+        except Exception as exc:
+            self.error = f"The news briefing failed: {exc}"
+            if edition == "evening":
+                self.next_evening = time.time() + RETRY_AFTER_FAILURE_S
+            log.error("briefing failed:\n%s", traceback.format_exc())
+        finally:
+            if llm is not None and self.cfg.ollama.unload_after_run:
+                if llm.unload():
+                    self._say("Freed the GPU memory.")
+            self.running = False
 
     def _say(self, msg: str) -> None:
         log.info("%s", msg)
@@ -97,6 +152,14 @@ class Engine:
         try:
             llm = self.wait_for_ollama()
             result, md, js = run_once(self.cfg, llm, progress=self._say)
+            # the morning briefing reuses the headlines just read; after the evening hour the end-of-day
+            # wrap covers the same news, so it's skipped
+            if self.cfg.briefing.morning and result.headlines and datetime.now().hour < self.cfg.briefing.evening_hour:
+                try:
+                    self._write_briefing(llm, "morning", headlines=result.headlines)
+                except Exception as exc:
+                    log.error("morning briefing failed:\n%s", traceback.format_exc())
+                    self._say(f"The morning briefing failed ({exc}); the picks are fine.")
             self._say(f"Done: today's pick{'s are' if len(result.picks) > 1 else ' is'} "
                       f"{' and '.join(p.ticker for p in result.picks)}.")
         except LLMError as exc:
@@ -128,10 +191,8 @@ class Engine:
         return data
 
     def start_review(self) -> bool:
-        with self.lock:
-            if self.running:
-                return False
-            self.running, self.error, self.progress = True, None, []
+        if not self._claim("review"):
+            return False
         threading.Thread(target=self._review, daemon=True, name="holdings-review").start()
         return True
 
@@ -215,7 +276,8 @@ class Engine:
             "running": self.running, "progress": self.progress[-30:], "error": self.error,
             "started_at": self.started_at, "ollama_ok": self.ollama_ok, "model": self.cfg.ollama.model,
             "last_run": load_history(self.cfg.base_dir).get("last_run"),
-            "run_after_hour": self.cfg.app.run_after_hour,
+            "run_after_hour": self.cfg.app.run_after_hour, "task": self.task,
+            "evening_hour": self.cfg.briefing.evening_hour,
         }
 
 
@@ -293,6 +355,9 @@ def make_handler(engine: Engine, port: int):
                 return self._json(engine.history())
             if path == "/api/plan":
                 return self._json(engine.plan())
+            if path == "/api/briefings":
+                from .briefing import load_briefing
+                return self._json({e: load_briefing(engine.cfg, e) for e in ("morning", "evening")})
             if path == "/api/holdings":
                 from .portfolio import load_overlap
                 return self._json(load_overlap(engine.cfg.base_dir) if load_holdings(engine.cfg.base_dir) else None)
@@ -346,6 +411,12 @@ def make_handler(engine: Engine, port: int):
                 clear_holdings(engine.cfg.base_dir)
                 (engine.cfg.base_dir / "overlap.json").unlink(missing_ok=True)
                 return self._json({"cleared": True})
+            if path == "/api/briefing":
+                edition = body.get("edition")
+                if edition not in ("morning", "evening"):
+                    return self._json({"error": "edition must be morning or evening"}, HTTPStatus.BAD_REQUEST)
+                started = engine.start_briefing(edition, reason="requested from the app")
+                return self._json({"started": started, "running": True})
             if path == "/api/run":
                 started = engine.start(reason="requested from the app")
                 return self._json({"started": started, "running": True})
