@@ -37,7 +37,7 @@ def call(url, body=None, headers=None):
     h = {"Content-Type": "application/json", **(headers or {})}
     req = urllib.request.Request(url, data=data, headers=h, method="POST" if body is not None else "GET")
     try:
-        with urllib.request.urlopen(req, timeout=5) as r:
+        with urllib.request.urlopen(req, timeout=20) as r:  # generous: Windows is sometimes slow on a fresh port
             return r.status, r.read()
     except urllib.error.HTTPError as e:
         return e.code, e.read()

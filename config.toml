@@ -52,6 +52,16 @@ evening_hour = 17        # the wrap is written on the first check after this hou
 notify_evening = true    # desktop notification when the end-of-day wrap is ready
 notify_morning = false
 
+[mail]
+# Email the morning picks (with the morning briefing) and the end-of-day wrap to a mailing list. Set this up in
+# config.local.toml, not here: it holds your password. Manage the list on the dashboard or with `dailypicks mail`.
+enabled = false
+smtp_host = "smtp.gmail.com"   # Outlook: smtp-mail.outlook.com, Yahoo: smtp.mail.yahoo.com
+smtp_port = 587                # 587 = STARTTLS, 465 = TLS
+username = ""                  # your email address; mail is sent from it
+from_name = "Daily Picks"
+# password: an app password, under [mail] in config.local.toml or in DAILYPICKS_SMTP_PASSWORD; never in this file
+
 [output]
 reports_dir = "reports"
 

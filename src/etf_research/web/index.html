@@ -323,6 +323,23 @@
   /* visible by default; the animation only adds an entrance (fill-mode backwards covers the delay) */
   .reveal { animation: in .5s var(--ease) backwards; }
   @keyframes in { from { opacity: 0; transform: translateY(10px); } }
+  /* mailing list */
+  .mail { padding: 22px 24px; }
+  .mail-status { font-size: 14px; color: var(--text-2); margin-bottom: 14px; }
+  .mail-status code { font-size: 12.5px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; }
+  .mail table td, .mail table th { padding: 10px 12px; }
+  .mail td.c, .mail th.c { text-align: center; width: 110px; }
+  .mail input[type=checkbox] { accent-color: var(--brand); width: 16px; height: 16px; }
+  .mail-add { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+  .mail-add input[type=email] { flex: 1 1 240px; height: 38px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border-strong);
+                                background: var(--surface); color: var(--text); font: inherit; min-width: 0; }
+  .mail-add label { font-size: 14px; color: var(--text-2); display: inline-flex; gap: 6px; align-items: center; }
+  .mail-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); align-items: center; }
+  .mail-actions .msg { font-size: 13px; color: var(--text-3); margin-left: auto; }
+  .x { border: 0; background: none; color: var(--text-3); cursor: pointer; font-size: 18px; line-height: 1; padding: 2px 6px; border-radius: 6px; }
+  .x:hover { color: var(--down); background: var(--down-soft); }
+  body.print #mail { display: none !important; }
+
   /* export dialog */
   dialog.export { border: 1px solid var(--border); border-radius: var(--radius); padding: 24px 26px; width: min(460px, 92vw);
                   background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); }
@@ -476,6 +493,11 @@
     <div id="track"></div>
   </section>
 
+  <section class="block" id="mail">
+    <div class="sec-head"><h2>Mailing list</h2><span>Email today's picks each morning and the end-of-day wrap each evening</span></div>
+    <div class="card mail" id="mail-body"></div>
+  </section>
+
   <section class="block" id="details" hidden>
     <details class="card more"><summary>Behind the scenes</summary><div class="more-body" id="more"></div></details>
   </section>
@@ -569,7 +591,7 @@ async function poll() {
      (<code>ollama pull ${esc(st.model)}</code>). The app tries again in 30 minutes.</span>`;
   const latest = st.last_run ? st.last_run.report : null;
   if (!st.running && latest !== lastReport) await loadLatest();
-  if (!st.running && wasRunning) { loadHoldings(); loadBriefings(); }
+  if (!st.running && wasRunning) { loadHoldings(); loadBriefings(); loadMail(); }
   wasRunning = st.running;
   if (lastReport === null && !st.running) {
     $("#picks").innerHTML = `<div class="card empty" style="grid-column:1/-1"><b>No picks yet</b>
@@ -670,7 +692,7 @@ function render(r) {
       <div class="fund">${esc(p.name)}</div>
       ${sparkline(p.chart, p.ticker)}
       <h3>${esc(p.headline)}</h3>
-      <p class="why">${esc(p.why_today)}</p>
+      <p class="why">${esc(PRINT && document.body.classList.contains("omit-portfolio") ? (p.why_public || p.why_today) : p.why_today)}</p>
       <div class="stats num">
         <div class="stat"><div class="k">1 month</div><div class="v ${tone(m.ret_1m)}">${pct(m.ret_1m)}</div></div>
         <div class="stat"><div class="k">1 year</div><div class="v ${tone(m.ret_12m)}">${pct(m.ret_12m)}</div></div>
@@ -1094,6 +1116,60 @@ document.querySelectorAll("#risk-seg button").forEach(b => b.onclick = () => sav
 $("#sat").addEventListener("input", e => { $("#sat-out").textContent = `${e.target.value}%`; });
 $("#sat").addEventListener("change", e => savePlan({satellite_pct: +e.target.value}));
 
+// ---------------------------------------------------------------- mailing list
+let mail = null;
+async function loadMail() { try { mail = await api("/api/mail"); renderMail(); } catch {} }
+function mailSent(k) {
+  const x = mail.sent[k];
+  if (!x) return "not sent yet";
+  const when = new Date(x.at).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"});
+  return x.error ? `failed ${when}` : `sent to ${x.count} ${x.count === 1 ? "person" : "people"} ${when}`;
+}
+function renderMail() {
+  const m = mail, box = $("#mail-body");
+  const status = m.problem
+    ? `<div class="alert" style="margin:0 0 14px"><strong>Sending isn't set up yet.</strong> ${esc(m.problem)}
+       The README's “Mailing list” section has step-by-step instructions.</div>`
+    : `<div class="mail-status">Sending from <b>${esc(m.sender)}</b>. Morning: ${esc(mailSent("morning"))} · End of day: ${esc(mailSent("evening"))}.</div>`;
+  const rows = m.recipients.map(r => `<tr><td>${esc(r.email)}</td>
+      <td class="c"><input type="checkbox" data-email="${esc(r.email)}" data-k="morning" ${r.morning ? "checked" : ""} aria-label="Morning picks"></td>
+      <td class="c"><input type="checkbox" data-email="${esc(r.email)}" data-k="evening" ${r.evening ? "checked" : ""} aria-label="End-of-day wrap"></td>
+      <td class="r"><button class="x" data-remove="${esc(r.email)}" title="Remove from the list" aria-label="Remove">×</button></td></tr>`).join("");
+  box.innerHTML = `${status}
+    ${m.recipients.length ? `<div class="table-card card" style="box-shadow:none"><table><thead><tr><th>Email</th><th class="c">Morning picks</th>
+      <th class="c">End of day</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+      : `<div class="empty" style="padding:12px 0;text-align:left">Nobody on the list yet. Add yourself, friends or family below.</div>`}
+    <form class="mail-add" id="mail-add"><input type="email" id="mail-email" placeholder="name@example.com" required maxlength="254" aria-label="Email address">
+      <label><input type="checkbox" id="mail-m" checked> Morning</label><label><input type="checkbox" id="mail-e" checked> End of day</label>
+      <button class="btn" type="submit">Add</button></form>
+    <div class="form-err" id="mail-err"></div>
+    <div class="mail-actions">
+      <button class="btn ghost" data-send="test" ${m.problem ? "disabled" : ""}>Send me a test email</button>
+      <button class="btn ghost" data-send="morning" ${m.problem || !m.recipients.length ? "disabled" : ""}>Send morning now</button>
+      <button class="btn ghost" data-send="evening" ${m.problem || !m.recipients.length ? "disabled" : ""}>Send end of day now</button>
+      <span class="msg" id="mail-msg">Emails never include your holdings, plan or forecast.</span></div>`;
+  $("#mail-add").onsubmit = async (ev) => {
+    ev.preventDefault();
+    try { mail = {...mail, ...await api("/api/mail/add", {email: $("#mail-email").value, morning: $("#mail-m").checked, evening: $("#mail-e").checked})}; renderMail(); }
+    catch (e) { $("#mail-err").textContent = e.message; }
+  };
+  box.querySelectorAll("input[data-email]").forEach(cb => cb.onchange = async () => {
+    const r = mail.recipients.find(x => x.email === cb.dataset.email);
+    try { mail = {...mail, ...await api("/api/mail/add", {...r, [cb.dataset.k]: cb.checked})}; renderMail(); }
+    catch (e) { $("#mail-err").textContent = e.message; }
+  });
+  box.querySelectorAll("[data-remove]").forEach(b => b.onclick = async () => {
+    if (!confirm(`Remove ${b.dataset.remove} from the mailing list?`)) return;
+    try { mail = {...mail, ...await api("/api/mail/remove", {email: b.dataset.remove})}; renderMail(); } catch (e) { alert(e.message); }
+  });
+  box.querySelectorAll("[data-send]").forEach(b => b.onclick = async () => {
+    const msg = $("#mail-msg"); b.disabled = true; msg.textContent = "Sending…";
+    try { const r = await api("/api/mail/send", {edition: b.dataset.send});
+          await loadMail(); $("#mail-msg").textContent = `Sent ${r.sent} email${r.sent === 1 ? "" : "s"}.`; }
+    catch (e) { msg.textContent = e.message; b.disabled = false; }
+  });
+}
+
 // ---------------------------------------------------------------- export as PDF
 $("#export").onclick = () => { $("#export-msg").textContent = ""; $("#export-dlg").showModal(); };
 $("#export-go").onclick = async (ev) => {
@@ -1130,6 +1206,7 @@ $("#export-go").onclick = async (ev) => {
 loadPlan();
 loadHoldings();
 loadBriefings();
+if (!PRINT) loadMail();
 if (PRINT) {
   $("#print-when").textContent = "Report made " + new Date().toLocaleString([], {weekday: "short", month: "short", day: "numeric",
                                    year: "numeric", hour: "numeric", minute: "2-digit"});

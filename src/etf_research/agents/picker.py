@@ -56,6 +56,9 @@ class Picker(Agent):
                         "that diversify." + (" At least one of today's picks must be marked 'diversifies'."
                                              if must_diversify and max_picks > 1 else "")
                         + " Adding to a fund they already own is fine when it's clearly the best idea; then say so.")
+            rule += (" Keep the headline and why_today about the fund and the news: don't name the investor's "
+                     "own holdings there, since the app shows how each pick fits their portfolio separately and "
+                     "the explanation may be shared with other people.")
             owned_text = ("\n## What the investor already owns\n" + owned + "\n"
                           + (portfolio_note + "\n" if portfolio_note else "") + rule + "\n")
         user = f"""Today is {today}. Prices are as of {as_of}.

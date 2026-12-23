@@ -78,6 +78,16 @@ class BriefingConfig:
 
 
 @dataclass
+class MailConfig:
+    enabled: bool = False           # email the morning picks and the end-of-day wrap to the mailing list
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587            # 587 = STARTTLS, 465 = TLS
+    username: str = ""              # your email address; mail is sent from it
+    from_name: str = "Daily Picks"
+    password: str = ""              # only in config.local.toml (or DAILYPICKS_SMTP_PASSWORD), never config.toml
+
+
+@dataclass
 class OutputConfig:
     reports_dir: str = "reports"
 
@@ -100,6 +110,7 @@ class Config:
     picks: PicksConfig = field(default_factory=PicksConfig)
     plan: PlanConfig = field(default_factory=PlanConfig)
     briefing: BriefingConfig = field(default_factory=BriefingConfig)
+    mail: MailConfig = field(default_factory=MailConfig)
     output: OutputConfig = field(default_factory=OutputConfig)
     app: AppConfig = field(default_factory=AppConfig)
     base_dir: Path = field(default_factory=Path.cwd)
@@ -162,9 +173,13 @@ def load_config(path: str | Path | None = None) -> Config:
         if f.exists():
             with f.open("rb") as fh:
                 try:
-                    _merge(cfg, tomllib.load(fh), "")
+                    data = tomllib.load(fh)
                 except tomllib.TOMLDecodeError as exc:
                     raise ValueError(f"{f.name}: {exc}") from exc
+            if f == path and (data.get("mail") or {}).get("password"):
+                raise ValueError(f"{f.name} is shared with the project, so it must not hold your email password: "
+                                 f"move it to {LOCAL_CONFIG} (git ignores that file).")
+            _merge(cfg, data, "")
     cfg.base_dir = path.parent
     return cfg
 

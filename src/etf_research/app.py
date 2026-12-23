@@ -96,6 +96,63 @@ class Engine:
         threading.Thread(target=self._brief, args=(edition,), daemon=True, name="briefing").start()
         return True
 
+    # ---------------------------------------------------------------- mailing list
+
+    def mail_edition(self, edition: str, force: bool = False) -> int:
+        """Email an edition to everyone on the list who wants it. Automatic sends happen once a day per
+        edition; force (the dashboard's Send now) sends again. Returns how many emails went."""
+        from .briefing import load_briefing
+        from .mailer import (MailError, evening_email, load_list, morning_email, recipients_for, save_list, send,
+                             sender_from, test_email)
+
+        s = sender_from(self.cfg)
+        if s is None:
+            if force:
+                from .mailer import setup_problem
+                raise MailError(setup_problem(self.cfg) or "Email isn't set up.")
+            return 0
+        today = date.today().isoformat()
+        data = load_list(self.cfg.base_dir)
+        if edition == "test":
+            send(s, [s.username], *test_email())
+            return 1
+        to = recipients_for(data, edition)
+        if not to or (not force and (data["sent"].get(edition) or {}).get("date") == today
+                      and not (data["sent"][edition]).get("error")):
+            return 0
+        if edition == "morning":
+            report = self.latest()
+            if not report or not report.get("picks"):
+                raise MailError("There are no picks to send yet.")
+            subject, text, body = morning_email(report, load_briefing(self.cfg, "morning", report["day"]))
+        else:
+            b = load_briefing(self.cfg, "evening")
+            if not b:
+                raise MailError("There's no end-of-day wrap to send yet.")
+            subject, text, body = evening_email(b)
+        record = {"date": today, "at": datetime.now().isoformat(timespec="seconds")}
+        try:
+            n = send(s, to, subject, text, body)
+            record["count"] = n
+        except MailError as exc:
+            record["error"] = str(exc)
+            raise
+        finally:
+            data = load_list(self.cfg.base_dir)     # the list may have changed while sending
+            data["sent"][edition] = record
+            save_list(self.cfg.base_dir, data)
+        return n
+
+    def _auto_mail(self, edition: str) -> None:
+        try:
+            n = self.mail_edition(edition)
+            if n:
+                what = "today's picks" if edition == "morning" else "the end-of-day wrap"
+                self._say(f"Emailed {what} to {n} {'person' if n == 1 else 'people'}.")
+        except Exception as exc:  # email trouble never fails the run
+            log.error("mailing list: %s", exc)
+            self._say(f"Couldn't email the mailing list: {exc}")
+
     def _write_briefing(self, llm, edition: str, **kw) -> dict[str, Any]:
         from .briefing import build_briefing, notification_text, save_briefing
         from .notify import notify
@@ -114,6 +171,8 @@ class Engine:
         try:
             llm = self.wait_for_ollama()
             self._write_briefing(llm, edition)
+            if edition == "evening":
+                self._auto_mail("evening")
             self._say(f"Done: the {'end-of-day wrap' if edition == 'evening' else 'morning briefing'} is ready.")
         except Exception as exc:
             self.error = f"The news briefing failed: {exc}"
@@ -161,6 +220,7 @@ class Engine:
                 except Exception as exc:
                     log.error("morning briefing failed:\n%s", traceback.format_exc())
                     self._say(f"The morning briefing failed ({exc}); the picks are fine.")
+            self._auto_mail("morning")
             self._say(f"Done: today's pick{'s are' if len(result.picks) > 1 else ' is'} "
                       f"{' and '.join(p.ticker for p in result.picks)}.")
         except LLMError as exc:
@@ -356,6 +416,11 @@ def make_handler(engine: Engine, port: int):
                 return self._json(engine.history())
             if path == "/api/plan":
                 return self._json(engine.plan())
+            if path == "/api/mail":
+                from .mailer import load_list, setup_problem
+                data = load_list(engine.cfg.base_dir)
+                return self._json({"problem": setup_problem(engine.cfg), "sender": engine.cfg.mail.username,
+                                   "recipients": data["recipients"], "sent": data["sent"]})
             if path == "/api/briefings":
                 from .briefing import load_briefing
                 return self._json({e: load_briefing(engine.cfg, e) for e in ("morning", "evening")})
@@ -412,6 +477,23 @@ def make_handler(engine: Engine, port: int):
                 clear_holdings(engine.cfg.base_dir)
                 (engine.cfg.base_dir / "overlap.json").unlink(missing_ok=True)
                 return self._json({"cleared": True})
+            if path in ("/api/mail/add", "/api/mail/remove", "/api/mail/send"):
+                from . import mailer
+                try:
+                    if path.endswith("add"):
+                        mailer.upsert(engine.cfg.base_dir, body.get("email", ""), bool(body.get("morning", True)),
+                                      bool(body.get("evening", True)))
+                    elif path.endswith("remove"):
+                        mailer.remove(engine.cfg.base_dir, body.get("email", ""))
+                    else:
+                        edition = body.get("edition")
+                        if edition not in ("morning", "evening", "test"):
+                            raise ValueError("edition must be morning, evening or test")
+                        return self._json({"sent": engine.mail_edition(edition, force=True)})
+                except (ValueError, mailer.MailError) as exc:
+                    return self._json({"error": str(exc)}, HTTPStatus.UNPROCESSABLE_ENTITY)
+                data = mailer.load_list(engine.cfg.base_dir)
+                return self._json({"recipients": data["recipients"], "sent": data["sent"]})
             if path == "/api/export":
                 from .pdf import PdfError, clean_sections, find_browser, print_path, render_pdf
                 try:

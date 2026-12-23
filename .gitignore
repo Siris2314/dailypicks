@@ -12,6 +12,7 @@ picks_history.json
 holdings.json
 overlap.json
 plan.json
+mailing_list.json
 *.csv
 # this computer's own settings (see config.toml)
 config.local.toml

@@ -63,6 +63,19 @@ def _why(why_today: str, headline: str) -> str:
     return rest.strip() if rest and norm(first) == norm(headline) else why
 
 
+_ABOUT_YOU = re.compile(r"\b(you|your|you've|you're)\b.{0,40}\b(own|owns|hold|holds|holding|holdings|portfolio|"
+                        r"already have|exposure)\b|\b(own|hold)\b.{0,15}\b(heavily|already)\b", re.I)
+
+
+def public_text(text: str, held: list[str], ticker: str = "") -> str:
+    """The explanation without sentences about the investor's own holdings, for emails and shared PDFs."""
+    names = [t for t in held if t and t != ticker]
+    held_re = re.compile(r"\b(" + "|".join(map(re.escape, names)) + r")\b") if names else None
+    parts = re.split(r"(?<=[.!?])\s+", text.strip())
+    keep = [p for p in parts if not _ABOUT_YOU.search(p) and not (held_re and held_re.search(p))]
+    return " ".join(keep).strip()
+
+
 def _clean_text(s: str) -> str:
     """Remove headline ids (N12) the model sometimes leaks into reader-facing text."""
     return _ID_WORDS.sub("today's headlines", _ID_PAREN.sub("", s)).strip()
@@ -128,6 +141,7 @@ class PickOut:
     numbers: dict[str, float | None]
     basis: str = "news"   # news (cites headlines) | market (fits today's market) | numbers | default
     chart: list[list] = field(default_factory=list)   # [[iso date, close], ...] for the last ~3 months
+    why_public: str = ""      # why_today without anything about your holdings, for emails and shared PDFs
     fit: dict | None = None   # how it fits what you own (see fit.py); None without holdings
 
 
@@ -420,6 +434,7 @@ def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: 
             headline_ids=ids, price=data.price(p.ticker),
             numbers=_numbers(data.scored, data.metrics, p.ticker), basis=kind,
             chart=_chart(data.market.prices, p.ticker),
+            why_public=public_text(_why(p.why_today, h), held, p.ticker) or h,
             fit=fits[p.ticker].to_dict() if p.ticker in fits else None))
 
     prices_now = {t: float(v) for t, v in data.metrics["price"].items()}

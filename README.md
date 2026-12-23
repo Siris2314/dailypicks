@@ -113,6 +113,38 @@ and you can also type holdings in by hand. Only tickers, names, shares and value
 Read-only aggregators such as SnapTrade or Plaid can connect to Vanguard automatically, but they need a
 developer account with them and access to your Vanguard login, so they aren't built in.
 
+## Mailing list: the picks every morning, the wrap every evening
+
+Add people (yourself included) in the dashboard's **Mailing list** section, or with
+`dailypicks mail add name@example.com` (`--only morning` or `--only evening` for just one). Each person
+chooses the **morning email** (today's two picks plus the morning briefing) and/or the **end-of-day email**
+(the evening wrap). They're sent automatically right after each is written, once a day each; *Send now* on
+the dashboard sends again.
+
+Mail goes out from your own email account, over an encrypted connection, one message per person so nobody
+sees the other addresses. **The emails never include your holdings, plan or forecast**: pick cards show no
+portfolio fit, and the explanations leave out any sentence about what you own. The list is kept in
+`mailing_list.json` on your computer (git ignores it). Emails are only sent while the app is running.
+
+**Setting up sending** (Gmail shown; any provider with SMTP and app passwords works the same way):
+
+1. In your Google Account, turn on 2-Step Verification, then create an **app password** (search
+   "app passwords" in your account settings). Your normal password won't work, and shouldn't be used.
+2. Put this in `config.local.toml` next to `config.toml` (git ignores it; **never put the password in
+   `config.toml`**, and the app refuses to start if you do):
+
+   ```toml
+   [mail]
+   enabled = true
+   username = "you@gmail.com"
+   password = "the 16-character app password"
+   ```
+
+   Or leave `password` out and set the `DAILYPICKS_SMTP_PASSWORD` environment variable instead. For other
+   providers set `smtp_host` too (for example `smtp.mail.yahoo.com` or `smtp.mail.me.com`), and `smtp_port`
+   if it isn't 587.
+3. Restart the app, then press **Send me a test email** (or run `dailypicks mail test`).
+
 ## Sharing a report as a PDF
 
 Press **Export PDF** at the top of the dashboard, or run `dailypicks export`. You get a clean, light-themed
@@ -273,6 +305,7 @@ Model "thinking" is off by default: it made runs about 10 times slower without c
 | `dailypicks holdings import FILE` / `check` / `clear` | load your holdings and check them for overlap (`--no-ai`) |
 | `dailypicks run` | pick today's ETFs now, in the terminal (`--refresh`) |
 | `dailypicks brief` | write the news briefing now: `morning` or `evening` (`--notify` for a desktop notification) |
+| `dailypicks mail list` / `add EMAIL` / `remove EMAIL` / `test` / `send morning\|evening` | the mailing list (`--only morning\|evening` with add) |
 | `dailypicks export` | save the report as a PDF to share (`-o FILE`, `--with-portfolio`, `--no-news`, `--no-market`) |
 | `dailypicks news` | show the headlines the agents would read (no AI) |
 | `dailypicks scan` | market numbers for every ETF (no AI) |

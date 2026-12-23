@@ -259,6 +259,39 @@ def cmd_export(cfg: Config, args) -> int:
     return 0
 
 
+def cmd_mail(cfg: Config, args) -> int:
+    from . import mailer
+    from .app import Engine
+
+    base = cfg.base_dir
+    try:
+        if args.action == "add":
+            if not args.email:
+                raise ValueError("Give an email address.")
+            mailer.upsert(base, args.email, args.only != "evening", args.only != "morning")
+        elif args.action == "remove":
+            mailer.remove(base, args.email or "")
+        elif args.action in ("test", "send"):
+            edition = "test" if args.action == "test" else (args.email or "")
+            if edition not in ("test", "morning", "evening"):
+                raise ValueError("Use: dailypicks mail send morning|evening")
+            n = Engine(cfg).mail_edition(edition, force=True)
+            _say(f"Sent {n} email{'s' if n != 1 else ''}.")
+            return 0
+    except (ValueError, mailer.MailError) as exc:
+        _say(str(exc))
+        return 1
+    data = mailer.load_list(base)
+    problem = mailer.setup_problem(cfg)
+    print(f"Sending from: {cfg.mail.username or 'not set'}" + (f"  ({problem})" if problem else ""))
+    for r in data["recipients"]:
+        what = " + ".join(k for k in ("morning", "evening") if r.get(k)) or "nothing"
+        print(f"  {r['email']:40} {what}")
+    if not data["recipients"]:
+        print("  (nobody yet: dailypicks mail add someone@example.com)")
+    return 0
+
+
 def cmd_scan(cfg: Config, args) -> int:
     from .agents.base import PICK_COLUMNS, TABLE_LEGEND, metrics_table
     from .pipeline import load_data
@@ -363,6 +396,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("news", help="show the headlines the agents would read (no AI)")
 
+    ml = sub.add_parser("mail", help="the mailing list for the morning picks and the end-of-day wrap")
+    ml.add_argument("action", choices=["list", "add", "remove", "test", "send"])
+    ml.add_argument("email", nargs="?", help="address to add or remove; for send: morning or evening")
+    ml.add_argument("--only", choices=["morning", "evening"], help="with add: just one of the two emails")
+
     ex = sub.add_parser("export", help="save today's report as a PDF to share")
     ex.add_argument("-o", "--output", help="file name (default: daily-picks-DATE.pdf)")
     ex.add_argument("--with-portfolio", action="store_true",
@@ -394,6 +432,6 @@ def main(argv: list[str] | None = None) -> int:
         _say(f"Config error: {exc}")
         return 2
     _setup_logging(cfg, args.verbose, to_file=args.command == "app")
-    commands = {"plan": cmd_plan, "holdings": cmd_holdings, "setup": cmd_setup, "app": cmd_app, "run": cmd_run, "news": cmd_news, "brief": cmd_brief, "export": cmd_export, "scan": cmd_scan, "check": cmd_check,
+    commands = {"plan": cmd_plan, "holdings": cmd_holdings, "setup": cmd_setup, "app": cmd_app, "run": cmd_run, "news": cmd_news, "brief": cmd_brief, "export": cmd_export, "mail": cmd_mail, "scan": cmd_scan, "check": cmd_check,
                 "autostart": cmd_autostart}
     return commands[args.command](cfg, args)
