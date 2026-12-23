@@ -145,6 +145,9 @@ portfolio fit, and the explanations leave out any sentence about what you own. T
    if it isn't 587.
 3. Restart the app, then press **Send me a test email** (or run `dailypicks mail test`).
 
+If the test says the connection was cut before the server answered, security software is scanning outgoing
+email and dropping the login (Norton's Mail Shield does this). Turn off its outgoing email scan and try again.
+
 ## Sharing a report as a PDF
 
 Press **Export PDF** at the top of the dashboard, or run `dailypicks export`. You get a clean, light-themed

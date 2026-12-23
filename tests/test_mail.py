@@ -170,3 +170,12 @@ def test_mail_endpoints(server):  # noqa: F811
     assert code == 422
     code, body = call(url + "/api/mail/add", {"email": "nope"}, {"X-ETF-App": "1"})
     assert code == 422
+
+
+def test_a_cut_connection_gets_a_plain_explanation(monkeypatch, mail_cfg):
+    class Cut(FakeSMTP):
+        def login(self, user, password):
+            raise mailer.smtplib.SMTPServerDisconnected("Connection unexpectedly closed")
+    monkeypatch.setattr(mailer.smtplib, "SMTP", Cut)
+    with pytest.raises(mailer.MailError, match="outgoing email"):
+        mailer.send(mailer.sender_from(mail_cfg), ["a@example.com"], "s", "t", "<p>h</p>")

@@ -153,6 +153,10 @@ def send(s: Sender, to: list[str], subject: str, text: str, body_html: str, time
     except smtplib.SMTPAuthenticationError as exc:
         raise MailError("The email server refused the login. For Gmail and most providers, use an app "
                         "password rather than your normal password.") from exc
+    except smtplib.SMTPServerDisconnected as exc:
+        raise MailError("The connection was cut before the email server answered. Security software that scans "
+                        "outgoing email (such as Norton's Mail Shield) can do this: turn off its outgoing email "
+                        "scan, then try again.") from exc
     except (smtplib.SMTPException, OSError, ssl.SSLError) as exc:
         raise MailError(f"Couldn't send email: {type(exc).__name__}: {exc}") from exc
     return len(to)
