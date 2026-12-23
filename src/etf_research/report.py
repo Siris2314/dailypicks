@@ -57,6 +57,21 @@ def render_markdown(r: DailyPicks) -> str:
     if r.dropped:
         parts += ["## Ideas the skeptic rejected",
                   "\n".join(f"- **{d['ticker']}**: {d['idea']} Rejected: {d['reason']}" for d in r.dropped)]
+    o = r.outlook
+    if o and (o.get("scenarios") or o.get("sim")):
+        parts.append("## Where your money could go" + (" (a $10,000 example of your plan)" if o["illustrative"] else ""))
+        sim = o.get("sim") or {}
+        if sim:
+            b = sim["bands"][-1]
+            parts.append(f"In 1 year, the middle outcome is ${b['p50']:,.0f}; 8 in 10 simulated outcomes land between "
+                         f"${b['p10']:,.0f} and ${b['p90']:,.0f}. Chance of being down after a year: "
+                         f"{sim['loss_chance_1y'] * 100:.0f}%. (Simulated from 2 years of real daily moves, centered on "
+                         "long-run average returns. Not a prediction.)")
+        for sc in o.get("scenarios", []):
+            y = sc["yours"]
+            parts.append(f"- **{sc['name']}** (~{sc['odds_pct']}% chance, next 3 months): {y['ret_pct']:+.1f}% "
+                         f"(${y['change']:+,.0f}); your plan {sc['plan']['ret_pct']:+.1f}%. {sc['story']} "
+                         f"*Watch for:* {sc['watch_for']}")
     s = r.track_summary
     parts.append("## How past picks did")
     if s.get("count"):
@@ -103,6 +118,7 @@ def to_json(r: DailyPicks) -> dict:
                                                                          "ret_12m", "expense_pct")}}
                         for t in r.scored.index[:15]],
         "portfolio": r.portfolio,
+        "outlook": r.outlook,
         "notes": r.notes,
         "calls": [asdict(c) for c in r.calls],
     }

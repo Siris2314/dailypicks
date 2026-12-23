@@ -187,6 +187,9 @@
                 color: var(--text); font: inherit; min-width: 0; }
   .form-err { color: var(--down); font-size: 14px; margin-top: 8px; }
 
+  /* scenario colors: categorical slots 2-4 (slot 1 is the forecast band) */
+  :root { --sc-1: #f47230; --sc-2: #00b894; --sc-3: #f2a600; }
+  @media (prefers-color-scheme: dark) { :root { --sc-1: #e76624; --sc-2: #00a888; --sc-3: #d28e05; } }
   /* plan */
   :root { --s-us: #257de0; --s-intl: #f47230; --s-bonds: #00b894; --s-sat: #f2a600; --s-cash: #b8bfcc; }
   @media (prefers-color-scheme: dark) { :root { --s-us: #338ced; --s-intl: #e76624; --s-bonds: #00a888; --s-sat: #d28e05; --s-cash: #4a5468; } }
@@ -213,6 +216,34 @@
   .status.on { color: var(--up); background: var(--up-soft); } .status.over, .status.under { color: var(--warn); background: var(--warn-soft); }
   .status.cash { color: var(--text-3); background: var(--surface-2); }
   .cap-alert { margin-top: 14px; padding: 12px 16px; border-radius: var(--radius-sm); background: var(--warn-soft); font-size: 14px; }
+
+  /* forecast */
+  .fc { padding: 22px 24px; }
+  .fc-note { font-size: 13px; color: var(--text-3); margin: 0 0 14px; }
+  .fan { position: relative; }
+  .fan svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .fan .tip { position: absolute; pointer-events: none; background: var(--text); color: var(--bg); font-size: 12px;
+              padding: 6px 9px; border-radius: 8px; white-space: nowrap; opacity: 0; transition: opacity .12s; line-height: 1.45;
+              transform: translate(-50%, -110%); }
+  .fan-legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-2); margin: 8px 0 0; }
+  .fan-legend i { display: inline-block; width: 14px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .scen { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; margin-top: 16px; }
+  .sc { padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; border-top: 4px solid var(--c); }
+  .sc-top { display: flex; align-items: center; gap: 8px; }
+  .sc-top h4 { margin: 0; font-size: 16px; flex: 1; }
+  .odds { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2);
+          border: 1px solid var(--border); white-space: nowrap; }
+  .sc-num { font-size: 26px; font-weight: 750; letter-spacing: -.02em; }
+  .sc-num small { font-size: 14px; font-weight: 650; margin-left: 6px; }
+  .sc-plan { font-size: 13px; color: var(--text-2); }
+  .sc p { margin: 0; color: var(--text-2); font-size: 14px; }
+  .sc p.story { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+  .sc p.story.open { display: block; }
+  .sc p.story:not(.open)::after { content: ""; }
+  .more-link { font-size: 12.5px; color: var(--brand); cursor: pointer; margin-top: -6px; border: 0; background: none; padding: 0; text-align: left; font: inherit; font-size: 12.5px; }
+  .moves { display: flex; flex-wrap: wrap; gap: 6px; }
+  .mv { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: var(--surface-2); color: var(--text-2); }
+  .watch { font-size: 13px; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); color: var(--text-2); }
 
   /* details */
   details.more { padding: 0; }
@@ -297,6 +328,17 @@
     </div>
   </section>
 
+  <section class="block" id="forecast" hidden>
+    <div class="sec-head"><h2>Where your money could go</h2><span id="fc-sub"></span></div>
+    <div class="card fc">
+      <p class="fc-note" id="fc-note"></p>
+      <div class="tiles num" id="fc-tiles"></div>
+      <div class="fan" id="fan"></div>
+      <div class="fan-legend" id="fan-legend"></div>
+    </div>
+    <div class="scen" id="scen"></div>
+  </section>
+
   <section class="block" id="portfolio">
     <div class="sec-head"><h2>Your holdings</h2><span id="pf-sub">Find overlap and duplication in what you own</span>
       <div class="row-actions" id="pf-actions" hidden>
@@ -340,7 +382,7 @@ const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? u : null;
 const HORIZON = {weeks: "Weeks", months: "Months", years: "Years"};
 const BASIS = {news: "From today's news", market: "Fits today's market", numbers: "By the numbers", default: "Steady default"};
 const STEPS = [["Prices", /Downloading prices/], ["Economy", /economic data/], ["News", /Reading the news/],
-               ["Analyst", /News analyst/], ["Holdings", /Overlap analyst/], ["Picker", /Picker/], ["Skeptic", /Skeptic/], ["Done", /^Done/]];
+               ["Analyst", /News analyst/], ["Holdings", /Overlap analyst/], ["Scenarios", /Scenario analyst/], ["Picker", /Picker/], ["Skeptic", /Skeptic/], ["Done", /^Done/]];
 
 async function api(path, body) {
   const opts = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json", "X-ETF-App": "1"},
@@ -525,6 +567,7 @@ function render(r) {
         <td><strong>${esc(t.ticker)}</strong></td><td class="r ${tone(t.ret)}">${pct(t.ret)}</td><td class="r ${tone(t.spy_ret)}">${pct(t.spy_ret)}</td>
         <td style="color:var(--text-2)">${esc(t.headline)}</td></tr>`).join("")}</tbody></table></div>`;
 
+  renderForecast(r.outlook, r.headlines);
   $("#details").hidden = false;
   let m = "";
   if (r.dropped.length) m += `<h5>Ideas the skeptic rejected</h5><ul>${r.dropped.map(d =>
@@ -656,6 +699,117 @@ document.addEventListener("click", async (ev) => {
     await api("/api/holdings/clear", {}); $("#pf-manual").hidden = true; loadHoldings();
   }
 });
+
+// ---------------------------------------------------------------- forecast
+const SC_COLORS = ["--sc-1", "--sc-2", "--sc-3"];
+const MONTHS = (m) => m === 0 ? "Today" : `${m} mo`;
+
+function renderForecast(o, headlines) {
+  const sec = $("#forecast");
+  if (!o || (!o.sim || !o.sim.bands) && !(o.scenarios || []).length) { sec.hidden = true; return; }
+  sec.hidden = false;
+  $("#fc-sub").textContent = o.illustrative ? `A $10,000 example of your ${o.plan.risk}-risk plan` : `Your ${money(o.total)} portfolio`;
+  $("#fc-note").textContent = "Scenarios, not predictions. The range replays your funds' real daily moves from the past two years, " +
+    "centered on long-run average returns; the scenarios are the AI's reading of today's news, applied to your holdings by code.";
+  const sim = o.sim || {};
+  const b = sim.bands || [];
+  const end = b[b.length - 1];
+  $("#fc-tiles").innerHTML = end ? `
+    <div class="card tile"><div class="k">Middle outcome in 1 year</div><div class="v">${money(end.p50)}</div>
+      <div class="s ${tone(end.p50 / o.total - 1)}">${pct(end.p50 / o.total - 1)}</div></div>
+    <div class="card tile"><div class="k">8 in 10 outcomes land between</div><div class="v" style="font-size:24px">${money(end.p10)} – ${money(end.p90)}</div>
+      <div class="s">after 1 year</div></div>
+    <div class="card tile"><div class="k">Chance of being down after 1 year</div><div class="v">${Math.round(sim.loss_chance_1y * 100)}%</div>
+      <div class="s">${Math.round(sim.big_drop_chance_1y * 100)}% chance of a 15%+ dip along the way</div></div>` : "";
+  $("#fan").innerHTML = b.length ? fanChart(b, o.scenarios || [], o.total) : "";
+  $("#fan-legend").innerHTML = b.length ? `<span><i style="background:var(--series-1)"></i>Middle outcome</span>
+    <span><i style="background:color-mix(in srgb, var(--series-1) 30%, transparent)"></i>Half of outcomes</span>
+    <span><i style="background:color-mix(in srgb, var(--series-1) 14%, transparent)"></i>8 in 10 outcomes</span>
+    ${(o.scenarios || []).map((s, i) => `<span><i style="background:var(${SC_COLORS[i]});border-radius:50%;width:10px"></i>${esc(s.name)} (3 months)</span>`).join("")}` : "";
+  if (b.length) wireFan(b, o.total);
+  setTimeout(() => document.querySelectorAll(".sc").forEach(card => {
+    const p = card.querySelector("p.story"), btn = card.querySelector(".more-link");
+    if (p.scrollHeight <= p.clientHeight + 2) { btn.remove(); return; }
+    const toggle = () => { p.classList.toggle("open"); btn.textContent = p.classList.contains("open") ? "Show less" : "Read more"; };
+    p.onclick = toggle; btn.onclick = toggle;
+  }), 0);
+  const hl = Object.fromEntries((headlines || []).map(h => [h.id, h]));
+  $("#scen").innerHTML = (o.scenarios || []).map((s, i) => {
+    const y = s.yours, mv = [["US stocks", s.us_stocks_pct], ["Intl", s.intl_stocks_pct], ["Bonds", s.bonds_pct], ["Gold & commodities", s.commodities_pct]];
+    const tilts = s.sector_tilts.map(t => `<span class="mv">${esc(SECTOR_LABEL[t.sector] || t.sector)} ${t.tilt_pct >= 0 ? "+" : "−"}${Math.abs(t.tilt_pct)} pts</span>`).join("");
+    const drivers = y.drivers.map(d => `${esc(d.ticker)} ${d.change >= 0 ? "+" : "−"}${money(Math.abs(d.change))}`).join(" · ");
+    return `<article class="card sc reveal" style="--c:var(${SC_COLORS[i]});animation-delay:${i * 80}ms">
+      <div class="sc-top"><h4>${esc(s.name)}</h4><span class="odds">~${s.odds_pct}% chance</span></div>
+      <div class="sc-num num ${tone(y.ret_pct)}">${y.change >= 0 ? "+" : "−"}${money(Math.abs(y.change))}<small>${y.ret_pct >= 0 ? "+" : "−"}${Math.abs(y.ret_pct).toFixed(1)}%</small></div>
+      <div class="sc-plan">in 3 months${o.illustrative ? "" : ` · your plan: <b class="${tone(s.plan.ret_pct)}">${s.plan.ret_pct >= 0 ? "+" : "−"}${Math.abs(s.plan.ret_pct).toFixed(1)}%</b>`}</div>
+      <p class="story" title="Click to read it all">${esc(s.story)}</p><button class="more-link" type="button">Read more</button>
+      <div class="moves">${mv.map(([k, v]) => `<span class="mv">${k} ${v >= 0 ? "+" : "−"}${Math.abs(v)}%</span>`).join("")}${tilts}</div>
+      ${drivers ? `<div class="sc-plan">Biggest effect: ${drivers}</div>` : ""}
+      <div class="watch"><b>Watch for:</b> ${esc(s.watch_for)}</div>
+    </article>`;
+  }).join("");
+}
+const SECTOR_LABEL = {technology: "Tech", financial_services: "Financials", healthcare: "Health care", consumer_cyclical: "Consumer disc.",
+  consumer_defensive: "Staples", communication_services: "Communication", industrials: "Industrials", energy: "Energy",
+  utilities: "Utilities", realestate: "Real estate", basic_materials: "Materials"};
+
+function fanChart(b, scenarios, total) {
+  const W = 760, H = 280, L = 64, R = 120, T = 14, B = 30;
+  const vals = b.flatMap(m => [m.p10, m.p90]).concat(scenarios.map(s => s.yours.value_after));
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+  const x = m => L + (m / 12) * (W - L - R), y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const area = (a, c) => b.map((m, i) => `${i ? "L" : "M"}${x(m.month).toFixed(1)},${y(m[a]).toFixed(1)}`).join("") +
+    b.slice().reverse().map(m => `L${x(m.month).toFixed(1)},${y(m[c]).toFixed(1)}`).join("") + "Z";
+  const line = b.map((m, i) => `${i ? "L" : "M"}${x(m.month).toFixed(1)},${y(m.p50).toFixed(1)}`).join("");
+  const step = niceStep((hi - lo) / 4);
+  let grid = "";
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step)
+    grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--border)" stroke-width="1"/>
+             <text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--text-3)">${money(v)}</text>`;
+  const xt = [0, 3, 6, 9, 12].map(m => `<text x="${x(m)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--text-3)">${MONTHS(m)}</text>`).join("");
+  const dots = scenarios.map((s, i) => {
+    const cx = x(3), cy = y(s.yours.value_after);
+    return `<circle cx="${cx}" cy="${cy}" r="6" fill="var(${SC_COLORS[i]})" stroke="var(--surface)" stroke-width="2"/>`;
+  }).join("");
+  const labels = placeLabels(scenarios.map((s, i) => ({y: y(s.yours.value_after), text: s.name, i})), T + 6, H - B - 2)
+    .map(l => `<line x1="${x(3) + 8}" x2="${x(3) + 26}" y1="${y(scenarios[l.i].yours.value_after)}" y2="${l.y - 4}" stroke="var(${SC_COLORS[l.i]})" stroke-width="1.5"/>
+               <text x="${x(3) + 30}" y="${l.y}" font-size="12" font-weight="650" fill="var(--text)" stroke="var(--surface)" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${esc(l.text)}</text>`).join("");
+  const endLbl = (v, t) => `<text x="${W - R + 8}" y="${y(v) + 4}" font-size="11.5" fill="var(--text-2)">${t} ${money(v)}</text>`;
+  const e = b[b.length - 1];
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Simulated range of your portfolio value over the next 12 months: middle outcome ${money(e.p50)} after a year, 8 in 10 outcomes between ${money(e.p10)} and ${money(e.p90)}${scenarios.length ? "; three news scenarios marked at 3 months" : ""}">
+    ${grid}${xt}
+    <line x1="${x(0)}" x2="${x(0)}" y1="${T}" y2="${H - B}" stroke="var(--border-strong)"/>
+    <path d="${area("p10", "p90")}" fill="var(--series-1)" fill-opacity=".14"/>
+    <path d="${area("p25", "p75")}" fill="var(--series-1)" fill-opacity=".22"/>
+    <path d="${line}" fill="none" stroke="var(--series-1)" stroke-width="2.2" stroke-linejoin="round"/>
+    ${endLbl(e.p90, "90th")}${endLbl(e.p50, "Mid")}${endLbl(e.p10, "10th")}
+    <line class="xh" y1="${T}" y2="${H - B}" stroke="var(--text-3)" stroke-dasharray="3 3" opacity="0"/>
+    ${dots}${labels}
+    <rect class="hit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/>
+  </svg><div class="tip"></div>`;
+}
+function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(raw))); const n = raw / p; return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * p; }
+function placeLabels(items, top, bottom) {
+  const out = items.map(it => ({...it, y: it.y + 4})).sort((a, b) => a.y - b.y);
+  for (let k = 1; k < out.length; k++) if (out[k].y - out[k - 1].y < 15) out[k].y = out[k - 1].y + 15;
+  for (let k = out.length - 1; k >= 0; k--) { const max = k === out.length - 1 ? bottom : out[k + 1].y - 15; if (out[k].y > max) out[k].y = max; }
+  out.forEach(o => { o.y = Math.max(top, o.y); });
+  return out;
+}
+function wireFan(b, total) {
+  const svg = $("#fan svg"), tip = $("#fan .tip"), xh = svg.querySelector(".xh"), hit = svg.querySelector(".hit");
+  const W = 760, L = 64, R = 120;
+  hit.addEventListener("pointermove", ev => {
+    const r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) / r.width * W;
+    const m = Math.max(0, Math.min(12, Math.round((sx - L) / (W - L - R) * 12)));
+    const px = L + m / 12 * (W - L - R), d = b[m];
+    xh.setAttribute("x1", px); xh.setAttribute("x2", px); xh.setAttribute("opacity", ".7");
+    tip.style.left = `${px / W * 100}%`; tip.style.top = "12%"; tip.style.opacity = "1";
+    tip.innerHTML = `<b>${MONTHS(m)}</b><br>Middle ${money(d.p50)} (${pct(d.p50 / total - 1)})<br>8 in 10: ${money(d.p10)} – ${money(d.p90)}`;
+  });
+  hit.addEventListener("pointerleave", () => { xh.setAttribute("opacity", "0"); tip.style.opacity = "0"; });
+}
 
 // ---------------------------------------------------------------- plan
 const SLOTS = [["us", "--s-us"], ["intl", "--s-intl"], ["bonds", "--s-bonds"], ["satellite", "--s-sat"], ["cash", "--s-cash"]];

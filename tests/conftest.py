@@ -73,3 +73,22 @@ def make_headlines(n: int = 6):
 @pytest.fixture
 def headlines():
     return make_headlines()
+
+
+@pytest.fixture(autouse=True)
+def offline_fund_profiles(monkeypatch):
+    """Tests never call Yahoo: fund profiles come from a fixed table."""
+    from etf_research import overlap
+    from etf_research.overlap import Profile
+
+    tech = {"technology": 0.3, "financial_services": 0.15, "healthcare": 0.15, "industrials": 0.1,
+            "consumer_cyclical": 0.1, "communication_services": 0.1, "energy": 0.1}
+
+    def fake(ticker):
+        if ticker in ("BND", "SGOV", "IEF", "TLT"):
+            return Profile(ticker, "bond_or_other")
+        if ticker in ("GLD", "PDBC"):
+            return Profile(ticker, "bond_or_other")
+        return Profile(ticker, "fund", {"AAPL": 0.07}, {"AAPL": "Apple"}, tech)
+
+    monkeypatch.setattr(overlap, "fetch_profile", fake)

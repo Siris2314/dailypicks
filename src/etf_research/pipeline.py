@@ -143,6 +143,7 @@ class DailyPicks:
     track: list[TrackRow]
     track_summary: dict[str, Any]
     portfolio: dict[str, Any] | None = None      # holdings + overlap report + review, when holdings exist
+    outlook: dict[str, Any] | None = None        # statistical range + news-driven scenarios
     spy_price: float | None = None
     notes: list[str] = field(default_factory=list)
     calls: list = field(default_factory=list)
@@ -270,6 +271,17 @@ def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: 
             log.warning("holdings check failed: %s", exc)
             notes.append(f"Couldn't check your holdings today ({type(exc).__name__}).")
 
+    # where the money could go: statistical range + the scenario analyst's three scenarios
+    outlook = None
+    try:
+        from .outlook import build_outlook
+        outlook = build_outlook(cfg, llm, data.market.prices, data.macro.risk_free_rate, brief, headlines,
+                                portfolio, today.isoformat(), as_of, progress)
+        notes += outlook.pop("notes", [])
+    except Exception as exc:  # the forecast must never block the picks
+        log.warning("forecast failed: %s", exc, exc_info=True)
+        notes.append(f"Couldn't build today's forecast ({type(exc).__name__}).")
+
     # picks are ideas for the satellite slice: funds that just copy a core fund don't belong there
     core_like = core_equivalents(list(data.scored.index), cfg.plan.core, data.market.prices)
 
@@ -360,5 +372,5 @@ def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: 
     return DailyPicks(
         day=today.isoformat(), as_of=as_of, model=cfg.ollama.model, brief=brief, picks=out, dropped=dropped,
         headlines=headlines, feed_errors=feed_errors, macro=data.macro, scored=data.scored, track=track,
-        track_summary=summary, portfolio=portfolio, spy_price=data.price("SPY"), notes=notes, calls=list(getattr(llm, "calls", [])),
+        track_summary=summary, portfolio=portfolio, outlook=outlook, spy_price=data.price("SPY"), notes=notes, calls=list(getattr(llm, "calls", [])),
         seconds=round(time.monotonic() - started, 1))

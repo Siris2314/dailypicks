@@ -63,3 +63,31 @@ class OverlapAdvice(BaseModel):
 class OverlapReview(BaseModel):
     summary: str = Field(description="2-3 plain-English sentences: how diversified these holdings really are")
     advice: list[OverlapAdvice] = Field(max_length=4, description="Most important first")
+
+
+SectorKey = Literal["technology", "financial_services", "healthcare", "consumer_cyclical", "consumer_defensive",
+                    "communication_services", "industrials", "energy", "utilities", "realestate", "basic_materials"]
+
+
+class SectorTilt(BaseModel):
+    sector: SectorKey
+    tilt_pct: float = Field(ge=-20, le=20, description="How many percentage points better (+) or worse (-) this "
+                                                       "sector does than the overall stock market")
+
+
+class Scenario(BaseModel):
+    name: str = Field(description="2-5 words, e.g. 'Soft landing' or 'Tech sell-off'")
+    story: str = Field(description="2-3 plain-English sentences: what happens in the next 3 months and why, "
+                                   "tied to today's news")
+    odds_pct: int = Field(ge=5, le=80, description="Rough chance this scenario plays out, in percent")
+    us_stocks_pct: float = Field(ge=-30, le=25, description="US stock market change over 3 months, %")
+    intl_stocks_pct: float = Field(ge=-30, le=25, description="International stocks change over 3 months, %")
+    bonds_pct: float = Field(ge=-8, le=8, description="Broad bond market change over 3 months, %")
+    commodities_pct: float = Field(ge=-30, le=30, description="Gold and commodities change over 3 months, %")
+    sector_tilts: list[SectorTilt] = Field(max_length=4, description="Sectors that do clearly better or worse")
+    watch_for: str = Field(description="One sentence: the early sign that this scenario is happening")
+    headline_ids: list[str] = Field(max_length=3, description="Headlines behind this scenario")
+
+
+class Scenarios(BaseModel):
+    scenarios: list[Scenario] = Field(min_length=3, max_length=3, description="Downside, base case, upside")

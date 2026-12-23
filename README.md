@@ -39,6 +39,21 @@ bonds), bond funds by name, and anything that moves almost exactly like the core
 themselves can be changed in `config.toml` (`[plan] core`). The daily picks are satellite ideas, so funds that
 just copy a core fund are no longer offered as picks.
 
+## Where your money could go: scenarios, not predictions
+
+A fifth agent, the **scenario analyst**, reads the day's news themes and what your portfolio is made of, and
+sketches three scenarios for the next 3 months: a downside case, a base case and an upside case. Each has a
+short story, rough odds, what to watch for, and the market moves it implies (US stocks, international stocks,
+bonds, gold and commodities, and sectors that would do better or worse). **Code then applies those moves to
+your exact holdings**, sector by sector, so the dollar results are arithmetic rather than the model's guess,
+and shows how your target plan would fare in the same scenario.
+
+Alongside the scenarios, a simulation replays your portfolio's real daily moves from the past two years
+thousands of times, re-centered on long-run average returns (US stocks 6%, international 6.5%, bonds 4%,
+commodities 3%, cash at the T-bill rate) rather than on last year's. The dashboard shows the middle
+outcome, the range that 8 in 10 outcomes land in, and the chance of being down after a year. Without
+imported holdings, all of this is shown for a $10,000 example of your plan.
+
 ## Your holdings and the overlap check
 
 Import what you own, and a fourth agent checks it for hidden overlap:

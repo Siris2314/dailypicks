@@ -11,7 +11,8 @@ from etf_research.history import record_picks
 from etf_research.llm import LLMError, build_json_schema
 from etf_research.pipeline import run_picks
 from etf_research.report import render_markdown, write_reports
-from etf_research.schemas import NewsBrief, Pick, PickCheck, Picks, SkepticReview, Theme
+from etf_research.schemas import (NewsBrief, Pick, PickCheck, Picks, Scenario, Scenarios, SectorTilt,
+                                  SkepticReview, Theme)
 
 TODAY = date(2026, 12, 19)
 
@@ -46,6 +47,13 @@ class FakeLLM:
         if schema is Picks:
             chosen = [t for t in self.choose if t in allowed_tickers][:2] or allowed_tickers[:1]
             return Picks(picks=[pick(t) for t in chosen])
+        if schema is Scenarios:
+            def sc(name, us, odds):
+                return Scenario(name=name, story="Oil spikes (N1, N2) and stocks fall.", odds_pct=odds, us_stocks_pct=us, intl_stocks_pct=us,
+                                bonds_pct=1.0, commodities_pct=0.0,
+                                sector_tilts=[SectorTilt(sector="technology", tilt_pct=-5)], watch_for="w",
+                                headline_ids=["N1"])
+            return Scenarios(scenarios=[sc("Downside", -10, 30), sc("Base case", 2, 50), sc("Upside", 8, 30)])
         if schema is SkepticReview:
             return SkepticReview(checks=[PickCheck(ticker=t, verdict="drop" if t in self.drop else "keep",
                                                    reason="too hot" if t in self.drop else "fine")
@@ -183,3 +191,36 @@ def test_picks_avoid_duplicating_what_you_own(cfg, bundle, headlines, monkeypatc
     assert any(d["ticker"] == "GLD" and "you already own" in d["reason"] for d in r.dropped)
     assert "What the investor already owns" in llm.prompts["picker"][0] and "QQQ" in llm.prompts["picker"][0]
     assert r.portfolio == {"report": {"total": 1000.0}}
+
+
+
+def test_forecast_for_example_plan_and_for_your_holdings(cfg, bundle, headlines, monkeypatch):
+    import etf_research.portfolio as portfolio
+    from etf_research.holdings import Holdings, Position
+
+    for t in ("VTI", "VXUS", "BND"):  # the core funds' price history
+        bundle.market.prices[t] = bundle.market.prices["SPY" if t == "VTI" else "IEF" if t == "BND" else "GLD"]
+    r = run_picks(cfg, FakeLLM(), data=bundle, headlines=headlines, today=TODAY)
+    o = r.outlook
+    assert o["illustrative"] and o["total"] == 10_000 and len(o["scenarios"]) == 3
+    assert sum(s["odds_pct"] for s in o["scenarios"]) in (99, 100, 101), "odds are normalized"
+    down, base, up = o["scenarios"]
+    assert down["yours"]["ret_pct"] < base["yours"]["ret_pct"] < up["yours"]["ret_pct"]
+    assert o["sim"]["bands"][0]["p50"] == 10_000 and len(o["sim"]["bands"]) == 13
+    assert down["story"] == "Oil spikes and stocks fall.", "headline ids are scrubbed from the story"
+
+    def fake_check(cfg_, llm, h, prices):
+        return {"holdings": [{"ticker": "QQQ", "name": "", "value": 8000.0, "role": "satellite", "cash": False},
+                             {"ticker": "VMFXX", "name": "", "value": 2000.0, "role": "cash", "cash": True}],
+                "report": {"total": 10000.0}}
+    monkeypatch.setattr(portfolio, "full_check", fake_check)
+    r = run_picks(cfg, FakeLLM(), data=bundle, headlines=headlines, today=TODAY,
+                  holdings=Holdings([Position("QQQ", value=8000.0), Position("VMFXX", value=2000.0, cash=True)]))
+    o = r.outlook
+    assert not o["illustrative"] and o["total"] == 10_000
+    d = o["scenarios"][0]
+    # 80% in stocks at -10% minus a 5-point tech tilt on a 30% tech fund; cash doesn't move
+    assert d["yours"]["ret_pct"] == pytest.approx(0.8 * (-10 - 0.3 * 5), abs=0.01)
+    assert d["yours"]["drivers"][0]["ticker"] == "QQQ"
+    # the plan: 83% stocks (core + satellite shaped like QQQ) at -11.5%, 17% bonds at +1%
+    assert d["plan"]["ret_pct"] == pytest.approx(0.83 * -11.5 + 0.17 * 1.0, abs=0.01)
