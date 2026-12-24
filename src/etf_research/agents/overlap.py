@@ -24,12 +24,17 @@ class OverlapAnalyst(Agent):
         "holdings are well diversified, say so. " + DATA_RULES
     )
 
-    def run(self, report: OverlapReport, holdings_table: str) -> OverlapReview:
+    def run(self, report: OverlapReport, holdings_table: str, amounts: bool = True) -> OverlapReview:
         findings = "\n".join(f"- [{f.severity}] {f.title}: {f.detail}" for f in report.findings) or "- none"
+        if not amounts:   # an online AI service sees shares, never dollar amounts
+            findings = re.sub(r"\$[\d,]+(?:\.\d+)?,?\s*", "", findings).replace("()", "").replace("( ", "(")
         stocks = "\n".join(f"- {s['name']} ({s['ticker']}): {s['pct'] * 100:.1f}% via {', '.join(s['via'])}"
                            for s in report.stocks[:8])
         sectors = "\n".join(f"- {s['name']}: {s['pct'] * 100:.0f}%" for s in report.sectors)
-        user = f"""## Holdings (total ${report.total:,.0f}; ${report.cash:,.0f} in cash)
+        header = (f"## Holdings (total ${report.total:,.0f}; ${report.cash:,.0f} in cash)" if amounts else
+                  f"## Holdings ({report.cash / report.total * 100 if report.total else 0:.1f}% in cash; "
+                  "dollar amounts are not shared, so refer to shares in percent)")
+        user = f"""{header}
 {holdings_table}
 
 ## Findings computed by code

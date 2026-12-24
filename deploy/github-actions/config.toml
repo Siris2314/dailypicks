@@ -1,0 +1,16 @@
+# Daily Picks settings for GitHub Actions (see dailypicks.yml next to this file).
+# Anything not set here uses the defaults from the main config.toml. Keys and passwords never go in this file:
+# they're the repository secrets DAILYPICKS_LLM_API_KEY and DAILYPICKS_SMTP_PASSWORD.
+
+[llm]
+provider = "openai"          # an online AI service: there is no GPU on GitHub's machines
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"   # Google Gemini
+model = "gemini-flash-lite-latest"
+requests_per_minute = 10     # stay inside free-tier limits
+
+[data]
+universe_file = "app/universe.toml"   # the code is checked out into app/
+
+[mail]
+enabled = true
+username = "you@gmail.com"   # the address the emails come from; its app password is a secret

@@ -15,6 +15,16 @@ max_output_tokens = 8192 # cap per answer, so a model stuck repeating itself can
 keep_alive = "5m"         # keep the model loaded between a run's agent calls
 unload_after_run = true  # free the GPU memory as soon as each run finishes
 
+[llm]
+# Where the AI runs: "ollama" (this computer, the [ollama] section above) or "openai" for an online service
+# with an OpenAI-compatible API. Gemini's free tier, for example:
+#   provider = "openai"
+#   base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+#   model = "gemini-flash-lite-latest"
+# The API key goes in config.local.toml (api_key = "...") or DAILYPICKS_LLM_API_KEY; never in this file.
+# With an online provider your holdings are described in percentages only, never dollar amounts.
+provider = "ollama"
+
 [data]
 universe_file = "universe.toml"
 history_period = "2y"    # price history to download

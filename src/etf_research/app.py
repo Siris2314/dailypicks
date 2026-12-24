@@ -22,7 +22,7 @@ from typing import Any
 from .config import Config
 from .history import load_history
 from .holdings import MAX_CSV_BYTES, Holdings, clear_holdings, from_manual, load_holdings, parse_csv, save_holdings
-from .llm import LLMError, OllamaLLM
+from .llm import LLMError, make_llm, model_name
 from .report import REPORT_NAME
 from .runner import run_once
 
@@ -44,6 +44,7 @@ class Engine:
         self.started_at: str | None = None
         self.task = "picks"
         self.export_lock = threading.Lock()
+        self.mail_error: str | None = None
         self.next_evening = 0.0
 
     # ---------------------------------------------------------------- scheduling
@@ -157,6 +158,7 @@ class Engine:
                 what = "today's picks" if edition == "morning" else "the end-of-day wrap"
                 self._say(f"Emailed {what} to {n} {'person' if n == 1 else 'people'}.")
         except Exception as exc:  # email trouble never fails the run
+            self.mail_error = str(exc)
             log.error("mailing list: %s", exc)
             self._say(f"Couldn't email the mailing list: {exc}")
 
@@ -196,9 +198,14 @@ class Engine:
         log.info("%s", msg)
         self.progress.append({"time": datetime.now().strftime("%H:%M:%S"), "message": msg})
 
-    def wait_for_ollama(self) -> OllamaLLM:
+    def wait_for_ollama(self):
+        """The model, ready to use. At boot Ollama may take a while to start; an online service doesn't."""
         deadline = time.time() + self.cfg.app.ollama_wait_minutes * 60
-        llm = OllamaLLM(self.cfg.ollama)
+        llm = make_llm(self.cfg)
+        if not getattr(llm, "local", True):
+            llm.check()
+            self.ollama_ok = True
+            return llm
         announced = False
         while True:
             try:
@@ -342,7 +349,7 @@ class Engine:
     def status(self) -> dict[str, Any]:
         return {
             "running": self.running, "progress": self.progress[-30:], "error": self.error,
-            "started_at": self.started_at, "ollama_ok": self.ollama_ok, "model": self.cfg.ollama.model,
+            "started_at": self.started_at, "ollama_ok": self.ollama_ok, "model": model_name(self.cfg),
             "last_run": load_history(self.cfg.base_dir).get("last_run"),
             "run_after_hour": self.cfg.app.run_after_hour, "task": self.task,
             "evening_hour": self.cfg.briefing.evening_hour,

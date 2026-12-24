@@ -1,0 +1,77 @@
+# Daily Picks on GitHub Actions: the morning picks and the end-of-day wrap, emailed, with no computer left on.
+#
+# Put this file at .github/workflows/dailypicks.yml in a PRIVATE repository of your own (the run logs and your
+# holdings must not be public), next to config.toml from this folder. See "Running on GitHub Actions" in the
+# Daily Picks README. Secrets to add under Settings > Secrets and variables > Actions:
+#   DAILYPICKS_LLM_API_KEY    the online AI service's key (e.g. a Gemini API key)
+#   DAILYPICKS_SMTP_PASSWORD  your email app password (only if you send emails)
+
+name: Daily Picks
+
+on:
+  schedule:
+    # GitHub's schedule is in UTC and often starts runs 5-30 minutes late.
+    - cron: "17 11 * * *"   # morning: 6:17 AM in New York in winter, 7:17 AM in summer
+    - cron: "23 22 * * *"   # end of day: 5:23 PM in New York in winter, 6:23 PM in summer
+  workflow_dispatch:         # the "Run workflow" button on the Actions tab
+    inputs:
+      edition:
+        description: Which run
+        type: choice
+        options: [morning, evening]
+        default: morning
+
+permissions:
+  contents: write            # to save the picks history back to this repository
+
+concurrency:
+  group: dailypicks
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TZ: America/New_York   # your time zone: dates in emails and "today" follow it
+      EDITION: ${{ github.event_name == 'workflow_dispatch' && inputs.edition || (github.event.schedule == '17 11 * * *' && 'morning' || 'evening') }}
+    steps:
+      - name: Your settings and history
+        uses: actions/checkout@v4
+
+      - name: Daily Picks code
+        uses: actions/checkout@v4
+        with:
+          repository: Siris2314/dailypicks
+          path: app
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: app/pyproject.toml
+
+      - name: Install
+        run: pip install ./app
+
+      - name: Market data cache
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: dailypicks-data-${{ github.run_id }}
+          restore-keys: dailypicks-data-
+
+      - name: Run (${{ env.EDITION }})
+        run: dailypicks --config config.toml job "$EDITION"
+        env:
+          DAILYPICKS_LLM_API_KEY: ${{ secrets.DAILYPICKS_LLM_API_KEY }}
+          DAILYPICKS_SMTP_PASSWORD: ${{ secrets.DAILYPICKS_SMTP_PASSWORD }}
+
+      - name: Save the history
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Daily Picks: $EDITION run, $(date +%F)"
+          git push

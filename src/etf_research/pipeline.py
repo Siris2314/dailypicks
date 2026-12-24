@@ -27,7 +27,7 @@ from .history import TrackRow, recent_tickers, track_record
 from .holdings import Holdings
 from .allocation import core_equivalents
 from .overlap import duplicates_of_holdings
-from .llm import LLM, LLMError
+from .llm import LLM, LLMError, model_name
 from .metrics import compute_metrics, correlation_matrix
 from .schemas import NewsBrief, Pick
 from .scoring import score
@@ -283,7 +283,7 @@ def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: 
         progress("Overlap analyst is checking your holdings...")
         try:
             portfolio = full_check(cfg, llm, holdings, data.market.prices)
-            owned_text = holdings_table(holdings, portfolio["report"]["total"])
+            owned_text = holdings_table(holdings, portfolio["report"]["total"], amounts=getattr(llm, "local", True))
         except Exception as exc:  # holdings trouble must never block the picks
             log.warning("holdings check failed: %s", exc)
             notes.append(f"Couldn't check your holdings today ({type(exc).__name__}).")
@@ -440,7 +440,7 @@ def run_picks(cfg: Config, llm: LLM, data: DataBundle | None = None, headlines: 
     prices_now = {t: float(v) for t, v in data.metrics["price"].items()}
     track, summary = track_record(history, prices_now, data.price("SPY"), today, as_of)
     return DailyPicks(
-        day=today.isoformat(), as_of=as_of, model=cfg.ollama.model, brief=brief, picks=out, dropped=dropped,
+        day=today.isoformat(), as_of=as_of, model=model_name(cfg), brief=brief, picks=out, dropped=dropped,
         headlines=headlines, feed_errors=feed_errors, macro=data.macro, scored=data.scored, track=track,
         track_summary=summary, portfolio=portfolio, outlook=outlook, spy_price=data.price("SPY"), notes=notes, calls=list(getattr(llm, "calls", [])),
         seconds=round(time.monotonic() - started, 1))

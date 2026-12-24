@@ -1,21 +1,94 @@
 # Daily Picks
 
-Two ETFs to buy today, and why, in plain English. Every morning when you turn on your computer, a
-small team of AI agents running **on your own GPU** through [Ollama](https://ollama.com) reads the latest
-finance and world news, checks it against current market numbers, and tells you what to buy. No profile,
-no setup questions, no research on your part. Nothing is sent to a cloud AI service.
+Two ETFs to buy today, and why, in plain English, plus the day's finance and world news, with a link to
+the source for every point. A small team of six AI agents reads the latest headlines, checks them against
+current market numbers and what you already own, and tells you what to buy. No profile, no setup questions,
+no research on your part.
 
-> **Not financial advice.** Picks come from a local AI model reading free news feeds and market data, both
-> of which can be late or wrong. News-driven ideas are short-term bets; most investors do best with
-> low-cost broad funds held for years. Only invest money you can leave alone through a downturn.
+Run it **on your own computer**, with the AI on your GPU through [Ollama](https://ollama.com) and a local
+dashboard, or **on GitHub Actions**, with an online AI service, so the picks and news arrive by email every
+morning and evening while your computer is off.
 
-## What you see each morning
+> **Not financial advice.** Picks come from an AI model reading free news feeds and market data, both of
+> which can be late or wrong. News-driven ideas are short-term bets; most investors do best with low-cost
+> broad funds held for years. Only invest money you can leave alone through a downturn.
+
+## What you get
 
 - **Today's two picks:** "BUY SCHD", one sentence on why, a 3-month price chart, the news behind it (with
-  links), what the fund holds, what could go wrong, how long to give it, and the key numbers.
-- **What's going on:** the market mood and the day's main developments, with what each helps and hurts.
-- **How past picks did:** every earlier pick's return since it was made, next to the S&P 500 over the
-  same days, so you can see whether the picks are worth following.
+  links), what the fund holds, what could go wrong, how long to give it, and the key numbers. When your
+  holdings are loaded, the picks avoid overlapping what you own and each card says how it fits.
+- **The news, synthesized:** a morning briefing and an end-of-day wrap of finance and world news, grouped
+  into a few points with a link to the article behind each one, plus how markets and sectors moved.
+- **Your plan:** a steady core of three broad funds and a capped slice for the daily picks, compared with
+  what you own.
+- **Where your money could go:** a one-year range for your portfolio and three news-driven scenarios for
+  the next three months.
+- **Your holdings, checked:** near-duplicate funds, heavy overlap, the same company owned several times
+  over, and too much money in one sector.
+- **How past picks did:** every earlier pick's return next to the S&P 500 over the same days.
+- **Email and PDF:** the morning picks and the evening wrap emailed to a mailing list, and a PDF of the
+  report to share.
+
+## The agents
+
+| Agent | What it does |
+|---|---|
+| News analyst | turns about 60 headlines into the 1-5 developments that matter for markets |
+| Picker | chooses the day's ETFs where the news and the numbers agree, fitting what you own |
+| Skeptic | drops picks that chase a jump, fight a downtrend, or don't fit the story |
+| Overlap analyst | explains the overlap found in your holdings and what to do about it |
+| Scenario analyst | sketches a downside, base and upside case for the next three months |
+| News editor | writes the morning briefing and the end-of-day wrap, citing every source |
+
+```
+ 11 free news feeds (CNBC, MarketWatch, NYT,          Yahoo Finance prices for ~57 ETFs,
+ BBC, Google News, Federal Reserve)                   rates, VIX, dollar, oil, copper
+                 │                                                 │
+                 ▼                                                 ▼
+          ~60 recent headlines,                  code computes returns, trend, volatility,
+          each with an id (N1, N2, ...)          fees, signals, overlap with your holdings
+                 │                                                 │
+                 └──────────────────────┬──────────────────────────┘
+                                        ▼                 agents (structured JSON, checked by code)
+   News analyst ─── themes: what happened, what it helps and hurts
+   Overlap analyst ─ what your holdings really add up to                (if holdings are loaded)
+   Scenario analyst  three 3-month scenarios; code applies them to your holdings
+   Picker ───────── 1-3 ETFs; duplicates of what you own are screened out first
+   Skeptic ──────── keeps or drops each pick; the picker gets one more try
+   News editor ──── morning briefing; end-of-day wrap later, with the day's closing moves
+                                        ▼
+   code: only listed ETFs under the fee cap; no two picks that move together; at least one pick
+         diversifies your portfolio; a broad-market fund when no idea survives
+                                        ▼
+   dashboard (local) · emails (morning and evening) · PDF · reports/ and picks_history.json
+```
+
+Safeguards that keep the model honest:
+
+- **No made-up tickers or sources.** The model's answer is restricted to the ETFs and headline ids it was
+  shown, and code checks it again.
+- **All arithmetic is in code.** Agents read numbers already computed, plus plain-language signals like
+  "below 200d avg" or "jumped 7% this week", so they can't misread signs. Scenario results in dollars are
+  computed by code from the scenario's market moves.
+- **Headlines are treated as data.** Feed text is parsed with a hardened XML parser, stripped of HTML and
+  length-limited, and the agents are told never to follow instructions inside it.
+- **Failures degrade gracefully.** If a feed, the economic data or an agent fails, the run carries on and
+  says so in the notes; the worst case is the broad-market fallback pick.
+
+## Picks that fit what you own
+
+Before the picker sees a fund, code checks it against your whole portfolio: how closely it moves with your
+portfolio over the past year, how much of its 10 largest holdings are companies you already own through your
+funds, and whether it leans into a sector that's already a big share of your stock money. Each fund gets a
+label:
+
+- **Duplicates a holding** or **Overlaps** heavily: kept out of the picks.
+- **Partly overlaps**: allowed, but with two picks a day **at least one must diversify**. If both ideas
+  overlap, the best one stays and the other slot goes to a fund that adds something new.
+- **Diversifies**: adds something your portfolio doesn't have much of.
+- **Add to a fund you own**: buying more of something you already hold is allowed when it's the best idea;
+  the card then says *Buy more* and shows how much of your money is already in it.
 
 ## Your plan: a steady core and a small satellite slice
 
@@ -37,19 +110,19 @@ and a warning when your non-core funds exceed the satellite cap. Funds that do t
 as core: well-known equivalents (VOO, VTSAX, FXAIX for US stocks, VTIAX for international, VBTLX or AGG for
 bonds), bond funds by name, and anything that moves almost exactly like the core fund. The core funds
 themselves can be changed in `config.toml` (`[plan] core`). The daily picks are satellite ideas, so funds that
-just copy a core fund are no longer offered as picks.
+just copy a core fund aren't offered as picks.
 
 ## The news, synthesized: morning briefing and end-of-day wrap
 
-A sixth agent, the **news editor**, turns the finance and world headlines into a short briefing: one-line
-headline, a summary, and a few points under Markets, Economy and central banks, World, and Companies and
-industries, then what it means for ETF investors and what to watch next. World news is in because wars,
-elections, trade fights and disasters move markets too.
+The **news editor** turns the finance and world headlines into a short briefing: a one-line headline, a
+summary, and a few points under Markets, Economy and central banks, World, and Companies and industries, then
+what it means for ETF investors and what to watch next. World news is in because wars, elections, trade
+fights and disasters move markets too.
 
-**Every point is cited.** The editor may only cite headlines it was shown (Ollama enforces the list), code
-turns each citation into a numbered link to the original article, and anything that cites nothing is
-dropped. Market moves (S&P 500, Nasdaq, bonds, gold, oil, the dollar, the 10-year yield, the VIX and the
-11 stock sectors) are computed from prices, not written by the model.
+**Every point is cited.** The editor may only cite headlines it was shown, code turns each citation into a
+link to the original article, and anything that cites nothing is dropped. Market moves (S&P 500, Nasdaq,
+bonds, gold, oil, the dollar, the 10-year yield, the VIX and the 11 stock sectors) are computed from prices,
+not written by the model.
 
 - **Morning briefing:** written right after the morning picks, from the same headlines.
 - **End-of-day wrap:** written on the first check after 5 PM (`[briefing] evening_hour`), with fresh
@@ -63,12 +136,12 @@ Write one by hand with `dailypicks brief evening --notify` (or `morning`). Brief
 
 ## Where your money could go: scenarios, not predictions
 
-A fifth agent, the **scenario analyst**, reads the day's news themes and what your portfolio is made of, and
-sketches three scenarios for the next 3 months: a downside case, a base case and an upside case. Each has a
-short story, rough odds, what to watch for, and the market moves it implies (US stocks, international stocks,
-bonds, gold and commodities, and sectors that would do better or worse). **Code then applies those moves to
-your exact holdings**, sector by sector, so the dollar results are arithmetic rather than the model's guess,
-and shows how your target plan would fare in the same scenario.
+The **scenario analyst** reads the day's news themes and what your portfolio is made of, and sketches three
+scenarios for the next 3 months: a downside case, a base case and an upside case. Each has a short story,
+rough odds, what to watch for, and the market moves it implies (US stocks, international stocks, bonds, gold
+and commodities, and sectors that would do better or worse). **Code then applies those moves to your exact
+holdings**, sector by sector, so the dollar results are arithmetic rather than the model's guess, and shows
+how your target plan would fare in the same scenario.
 
 Alongside the scenarios, a simulation replays your portfolio's real daily moves from the past two years
 thousands of times, re-centered on long-run average returns (US stocks 6%, international 6.5%, bonds 4%,
@@ -78,7 +151,7 @@ imported holdings, all of this is shown for a $10,000 example of your plan.
 
 ## Your holdings and the overlap check
 
-Import what you own, and a fourth agent checks it for hidden overlap:
+Import what you own, and the **overlap analyst** checks it for hidden overlap:
 
 - **Near-duplicate funds**, e.g. VOO and VTI (or VTI and VTSAX), which move together almost perfectly.
 - **Heavy overlap**, e.g. VOO and QQQ, which share many of the same companies.
@@ -88,20 +161,6 @@ Import what you own, and a fourth agent checks it for hidden overlap:
 The numbers come from code: each fund's 10 largest holdings and full sector mix (from Yahoo Finance) and a
 year of price correlation. The agent explains them in plain English and suggests what to do, e.g. "keep the
 cheaper of the two and direct new money elsewhere".
-
-**The daily picks fit what you own.** Before the picker sees a fund, code checks it against your whole
-portfolio: how closely it moves with your portfolio over the past year, how much of its 10 largest holdings
-are companies you already own through your funds, and whether it leans into a sector that's already a big
-share of your stock money. Each fund gets a label:
-
-- **Duplicates a holding** or **Overlaps** heavily: kept out of the picks.
-- **Partly overlaps**: allowed, but with two picks a day **at least one must diversify**. If both ideas
-  overlap, the best one stays and the other slot goes to a fund that adds something new.
-- **Diversifies**: adds something your portfolio doesn't have much of.
-- **Add to a fund you own**: buying more of something you already hold is allowed when it's the best idea;
-  the card then says *Buy more* and shows how much of your money is already in it.
-
-Each pick card says how it fits what you own and why, with the numbers.
 
 **Getting your holdings in.** Vanguard has no public API, so the app reads the spreadsheet you can download
 from your account: sign in at vanguard.com, open the **Download center**, choose your accounts and a CSV
@@ -117,14 +176,14 @@ developer account with them and access to your Vanguard login, so they aren't bu
 
 Add people (yourself included) in the dashboard's **Mailing list** section, or with
 `dailypicks mail add name@example.com` (`--only morning` or `--only evening` for just one). Each person
-chooses the **morning email** (today's two picks plus the morning briefing) and/or the **end-of-day email**
-(the evening wrap). They're sent automatically right after each is written, once a day each; *Send now* on
-the dashboard sends again.
+chooses the **Morning News** email (today's two picks first, then the morning briefing) and/or the
+**Evening News** email (the end-of-day wrap). Every article is a link. They're sent automatically right
+after each is written, once a day each; *Send now* on the dashboard sends again.
 
 Mail goes out from your own email account, over an encrypted connection, one message per person so nobody
 sees the other addresses. **The emails never include your holdings, plan or forecast**: pick cards show no
 portfolio fit, and the explanations leave out any sentence about what you own. The list is kept in
-`mailing_list.json` on your computer (git ignores it). Emails are only sent while the app is running.
+`mailing_list.json` (git ignores it).
 
 **Setting up sending** (Gmail shown; any provider with SMTP and app passwords works the same way):
 
@@ -159,49 +218,14 @@ so you can use your browser's own *Save as PDF*.
 
 You choose what goes in: today's picks always, the news briefing and the market themes with the track record
 by default. **Your plan, holdings and forecast are left out unless you tick them** (or pass
-`--with-portfolio`), and so is how each pick fits what you own. The picks' own explanations can still mention
-funds you hold, so read it over before you share it.
+`--with-portfolio`), and so is how each pick fits what you own.
 
-## How it works
-
-```
- 11 free news feeds (CNBC, MarketWatch, NYT,          Yahoo Finance prices for ~57 ETFs,
- BBC, Google News, Federal Reserve)                   rates, VIX, dollar, oil, copper
-                 │                                                 │
-                 ▼                                                 ▼
-          ~60 recent headlines,                  code computes returns, trend, volatility,
-          each with an id (N1, N2, ...)          fees and plain-language signals per ETF
-                 │                                                 │
-                 └──────────────────────┬──────────────────────────┘
-                                        ▼                       agents (Ollama, structured JSON)
-   1. News analyst ── turns the headlines into 1-5 themes: what happened, what it helps and hurts
-   2. Picker ──────── chooses 1-2 ETFs where the news and the numbers agree
-   3. Skeptic ─────── drops picks that chase a jump, fight a downtrend, or don't fit the story;
-                      if everything is dropped, the picker gets one more try
-                                        ▼
-   code: only listed ETFs under the fee cap; no two picks that move together;
-         a broad-market fund (SPY) when no idea survives
-                                        ▼
-   dashboard at http://127.0.0.1:8765  +  reports/<date>_picks.md and .json  +  picks_history.json
-```
-
-Safeguards that keep a small local model honest:
-
-- **No made-up tickers or sources.** Ollama constrains the model's answer to the ETFs and headline ids it
-  was shown.
-- **All arithmetic is in code.** Agents read numbers already computed, plus plain-language signals like
-  "below 200d avg" or "jumped 7% this week", so they can't misread signs.
-- **Headlines are treated as data.** Feed text is parsed with a hardened XML parser, stripped of HTML and
-  length-limited, and the agents are told never to follow instructions inside it.
-- **Failures degrade gracefully.** If a feed, the economic data or an agent fails, the run carries on and
-  says so in the notes; the worst case is the broad-market fallback pick.
-
-## Setup
+## Setup on your computer
 
 ### 1. Ollama
 
 Install Ollama from https://ollama.com/download. It runs the AI model locally and, on Windows and macOS,
-starts automatically at login.
+starts automatically at login. (To use an online AI service instead, see [Online AI](#online-ai).)
 
 ### 2. The app
 
@@ -250,9 +274,9 @@ hardware. Without `--pull` it only tells you what to download.
 | GPU memory found | Model chosen | Download | Speed of a daily run |
 |---|---|---|---|
 | none, or under 6 GB | `qwen3:4b` | about 3 GB | a few minutes, on the CPU |
-| 6 GB or more | `qwen3:8b` | about 5 GB | about a minute |
-| 11 GB or more | `qwen3:14b` | about 9 GB | about a minute |
-| 22 GB or more | `qwen3:30b` | about 19 GB | about a minute |
+| 6 GB or more | `qwen3:8b` | about 5 GB | about two minutes |
+| 11 GB or more | `qwen3:14b` | about 9 GB | about two minutes |
+| 22 GB or more | `qwen3:30b` | about 19 GB | about two minutes |
 
 Detection covers NVIDIA cards (through `nvidia-smi`) and Apple silicon Macs. For anything else, tell it the
 memory yourself, e.g. `dailypicks setup --vram 12`, or choose a model directly with `--model`. On an 8 GB
@@ -277,8 +301,8 @@ dailypicks autostart install
 
 From then on the app starts in the background when you log in (no console window), waits for Ollama,
 makes the day's picks and opens them in your browser. It runs once a day, the first time it's running
-after 5 AM; if the computer stays on overnight, the next morning's run happens on its own. To stop it
-starting at login:
+after 5 AM, and writes the end-of-day wrap after 5 PM; if the computer stays on, both happen on their own.
+After each run the model is unloaded, so it doesn't keep using GPU memory. To stop it starting at login:
 
 ```bash
 dailypicks autostart remove
@@ -290,12 +314,58 @@ dailypicks autostart remove
 | Linux | `~/.config/autostart/dailypicks.desktop` |
 | macOS | `~/Library/LaunchAgents/com.dailypicks.app.plist` |
 
+## Online AI
+
+Instead of Ollama, the agents can use any online AI service with an OpenAI-compatible API, such as Google
+Gemini (which has a free tier), OpenRouter, DeepInfra or Groq. A day of runs uses roughly 50,000 tokens, which
+costs well under a dollar a month at the cheaper services' prices. In `config.local.toml`:
+
+```toml
+[llm]
+provider = "openai"
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"   # Gemini
+model = "gemini-flash-lite-latest"
+api_key = "your API key"
+```
+
+Or leave `api_key` out and set `DAILYPICKS_LLM_API_KEY`. As with the email password, the app refuses to
+start if the key is in `config.toml`. `dailypicks check` confirms the key works and the model exists.
+
+**What the service sees:** the headlines, market numbers and, if your holdings are loaded, what you own **as
+percentages only, never dollar amounts**. Read the service's terms: Google, for example, may use free-tier
+prompts to improve its products.
+
+## Running on GitHub Actions (your computer can be off)
+
+GitHub can run Daily Picks for you twice a day and email the results, for free. You need an online AI
+service (above) and, for the emails, a mailing list.
+
+1. **Create a private repository** of your own, e.g. `dailypicks-runner`. It must be private: run logs and
+   your holdings would otherwise be public. It holds only settings and history; the code comes from this
+   repository on every run.
+2. **Add the files** from [`deploy/github-actions/`](deploy/github-actions):
+   - `dailypicks.yml` as `.github/workflows/dailypicks.yml`
+   - `config.toml` (set your email address in it)
+   - `gitignore` as `.gitignore`
+   - optional, from your computer's `dailypicks` folder: `mailing_list.json` (who gets the emails),
+     `holdings.json` and `overlap.json` (what you own, for picks that fit it) and `plan.json`
+3. **Add two secrets** under Settings → Secrets and variables → Actions: `DAILYPICKS_LLM_API_KEY` (the AI
+   service's key) and `DAILYPICKS_SMTP_PASSWORD` (your email app password).
+4. **Try it:** on the Actions tab, open *Daily Picks*, press *Run workflow* and choose morning.
+
+The morning run starts around 6 AM and the end-of-day run around 5 PM New York time (the schedule is in UTC,
+so both are an hour later in summer, and GitHub often starts scheduled runs 5-30 minutes late). Change `TZ`
+in the workflow to your time zone. After each run, the picks history is committed back to your repository,
+so the track record keeps growing. If you also run the app on your computer, turn its emails off
+(`[mail] enabled = false` there), or people get each email twice.
+
 ## Speed
 
-With a model that fits on the GPU, a daily run takes about **1-2 minutes**: roughly half a minute for the
-news analyst, 10-15 seconds each for the picker and skeptic (twice if the skeptic rejects a pick), plus
-downloads. Ollama models are already quantized (4-bit by default), so there's little to gain from going lower.
-Model "thinking" is off by default: it made runs about 10 times slower without clearly better picks.
+With a model that fits on the GPU, a morning run takes about **2 minutes** with everything on: the news
+analyst takes about a minute, the other agents 5-30 seconds each, plus downloads. The end-of-day wrap takes
+about half a minute. Ollama models are already quantized (4-bit by default), so there's little to gain from
+going lower. Model "thinking" is off by default: it made runs about 10 times slower without clearly better
+picks. Online services are usually faster; free tiers are paced at `[llm] requests_per_minute`.
 
 ## Command line
 
@@ -304,16 +374,17 @@ Model "thinking" is off by default: it made runs about 10 times slower without c
 | Command | What it does |
 |---|---|
 | `dailypicks setup` | detect your GPU and choose a model (`--pull`, `--vram`, `--model`, `--dry-run`) |
-| `dailypicks app` | dashboard + daily morning run (`--no-browser`, `--no-auto-run`, `--port`) |
-| `dailypicks plan` | your core/satellite targets and how your holdings compare (`--risk`, `--satellite`) |
-| `dailypicks holdings import FILE` / `check` / `clear` | load your holdings and check them for overlap (`--no-ai`) |
+| `dailypicks app` | dashboard + daily morning and evening runs (`--no-browser`, `--no-auto-run`, `--port`) |
 | `dailypicks run` | pick today's ETFs now, in the terminal (`--refresh`) |
 | `dailypicks brief` | write the news briefing now: `morning` or `evening` (`--notify` for a desktop notification) |
+| `dailypicks job morning\|evening` | one scheduled run without the dashboard (picks or wrap, then emails), for GitHub Actions or a server |
+| `dailypicks plan` | your core/satellite targets and how your holdings compare (`--risk`, `--satellite`) |
+| `dailypicks holdings import FILE` / `check` / `clear` | load your holdings and check them for overlap (`--no-ai`) |
 | `dailypicks mail list` / `add EMAIL` / `remove EMAIL` / `test` / `send morning\|evening` | the mailing list (`--only morning\|evening` with add) |
 | `dailypicks export` | save the report as a PDF to share (`-o FILE`, `--with-portfolio`, `--no-news`, `--no-market`) |
 | `dailypicks news` | show the headlines the agents would read (no AI) |
 | `dailypicks scan` | market numbers for every ETF (no AI) |
-| `dailypicks check` | verify Ollama and the model |
+| `dailypicks check` | verify the AI model (Ollama or online) |
 | `dailypicks autostart install/remove/status` | start at login |
 
 ## Customizing
@@ -322,14 +393,21 @@ All settings live in `config.toml`; put your own changes in `config.local.toml` 
 
 - **`[picks]`**: how many picks a day (default 2; 1-3), the highest fee allowed, and the fallback fund.
 - **`[news]`**: how old a headline may be, how many are read, and the feeds (any https RSS or Atom feed).
+- **`[briefing]`**: the morning and evening editions, the evening hour, and notifications.
+- **`[llm]`** and **`[ollama]`**: where the AI runs and which model.
 - **`universe.toml`**: the ETFs the agents may choose from: broad US funds, sectors, themes (defense,
   biotech, homebuilders, airlines, clean energy, uranium, ...), international, bonds, and real assets.
 - **`src/etf_research/agents/`**: each agent's instructions.
 
 ## Data and privacy
 
-Your picks history (`picks_history.json`), holdings (`holdings.json`, `overlap.json`), plan (`plan.json`), reports and logs
-stay in the project folder and are excluded from git. The dashboard only listens on 127.0.0.1 and refuses requests from other websites.
+Your picks history (`picks_history.json`), holdings (`holdings.json`, `overlap.json`), plan (`plan.json`),
+mailing list (`mailing_list.json`), briefings, reports and logs stay in the project folder and are excluded
+from git. Your email password and AI key are read only from `config.local.toml` or environment variables.
+The dashboard only listens on 127.0.0.1 and refuses requests from other websites.
+
+With Ollama, nothing is sent to an AI service. With an online service, see [what it sees](#online-ai).
+Emails and shared PDFs leave out your holdings, plan and forecast unless you choose otherwise.
 
 If antivirus software on your computer inspects HTTPS traffic (an antivirus web shield or a company proxy),
 the app trusts the certificates your operating system trusts, so downloads keep working with
@@ -342,14 +420,14 @@ requests; when it does, interest rates come from Yahoo instead and the run notes
 pytest
 ```
 
-The tests use synthetic prices, sample feeds and a scripted fake model, so they need neither the network
-nor Ollama.
+The tests use synthetic prices, sample feeds, a scripted fake model and a fake AI service, so they need
+neither the network nor Ollama.
 
 ## Limitations
 
 - Prices are end of day; morning picks use the previous close. Free feeds and Yahoo data can be late or
-  wrong.
+  wrong, and Yahoo sometimes limits requests from shared cloud machines such as GitHub's.
 - Reacting to news is a short-term strategy, and markets often price news in within minutes. The track
   record exists so you can judge, over weeks, whether the picks beat simply buying the S&P 500.
-- A 9B local model is a capable reader, not an expert. Read its reasoning and the linked headlines.
-- The app doesn't know what you already own, your taxes or your other accounts.
+- A small model is a capable reader, not an expert. Read its reasoning and the linked headlines.
+- The app knows only the holdings you import, not your taxes or your other accounts.

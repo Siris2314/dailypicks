@@ -24,11 +24,14 @@ OVERLAP_FILE = "overlap.json"
 PROFILE_TTL_HOURS = 24 * 7   # what's inside a fund changes slowly
 
 
-def holdings_table(h: Holdings, total: float) -> str:
-    lines = ["ticker | name | value | share of total"]
+def holdings_table(h: Holdings, total: float, amounts: bool = True) -> str:
+    """The holdings for an agent. Without amounts (an online AI service), only each one's share is shown."""
+    lines = ["ticker | name | value | share of total" if amounts else "ticker | name | share of total"]
     for p in sorted(h.positions, key=lambda p: -(p.value or 0)):
         share = (p.value or 0) / total * 100 if total else 0
-        lines.append(f"{p.ticker} | {(p.name or '')[:40]}{' (cash)' if p.cash else ''} | ${p.value or 0:,.0f} | {share:.1f}%")
+        name = f"{(p.name or '')[:40]}{' (cash)' if p.cash else ''}"
+        lines.append(f"{p.ticker} | {name} | ${p.value or 0:,.0f} | {share:.1f}%" if amounts
+                     else f"{p.ticker} | {name} | {share:.1f}%")
     return "\n".join(lines)
 
 
@@ -58,7 +61,8 @@ def overlap_report(cfg: Config, h: Holdings, prices: pd.DataFrame | None = None)
 
 
 def review(llm: LLM, report: OverlapReport, h: Holdings) -> OverlapReview:
-    return OverlapAnalyst(llm).run(report, holdings_table(h, report.total))
+    amounts = getattr(llm, "local", True)
+    return OverlapAnalyst(llm).run(report, holdings_table(h, report.total, amounts), amounts=amounts)
 
 
 def save_overlap(base_dir: Path, report: OverlapReport, notes: list[str], h: Holdings,

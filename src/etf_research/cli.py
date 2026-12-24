@@ -13,7 +13,10 @@ from .config import Config, load_config
 
 def _apply_overrides(cfg: Config, args: argparse.Namespace) -> Config:
     if getattr(args, "model", None):
-        cfg.ollama.model = args.model
+        if cfg.llm.provider == "openai":
+            cfg.llm.model = args.model
+        else:
+            cfg.ollama.model = args.model
     if getattr(args, "host", None):
         cfg.ollama.host = args.host
     if getattr(args, "num_ctx", None):
@@ -55,10 +58,10 @@ def cmd_app(cfg: Config, args) -> int:
 
 
 def cmd_run(cfg: Config, args) -> int:
-    from .llm import LLMError, OllamaLLM
+    from .llm import LLMError, make_llm
     from .runner import run_once
 
-    llm = OllamaLLM(cfg.ollama)
+    llm = make_llm(cfg)
     try:
         llm.check()
         result, md, js = run_once(cfg, llm, refresh=args.refresh, progress=_say)
@@ -146,8 +149,8 @@ def cmd_holdings(cfg: Config, args) -> int:
         return 1
     llm = None
     if not args.no_ai:
-        from .llm import LLMError, OllamaLLM
-        llm = OllamaLLM(cfg.ollama)
+        from .llm import LLMError, make_llm
+        llm = make_llm(cfg)
         try:
             llm.check()
         except LLMError as exc:
@@ -219,11 +222,11 @@ def cmd_news(cfg: Config, args) -> int:
 
 def cmd_brief(cfg: Config, args) -> int:
     from .briefing import BriefingError, build_briefing, notification_text, render_markdown, save_briefing
-    from .llm import LLMError, OllamaLLM
+    from .llm import LLMError, make_llm
     from .notify import notify
 
     edition = args.edition or ("evening" if datetime.now().hour >= cfg.briefing.evening_hour else "morning")
-    llm = OllamaLLM(cfg.ollama)
+    llm = make_llm(cfg)
     try:
         llm.check()
         data = build_briefing(cfg, llm, edition, progress=_say)
@@ -256,6 +259,31 @@ def cmd_export(cfg: Config, args) -> int:
         _say(str(exc))
         return 1
     _say(f"Saved {out.resolve()}")
+    return 0
+
+
+def cmd_job(cfg: Config, args) -> int:
+    """One scheduled run without the dashboard (for GitHub Actions or a server): the morning picks with the
+    morning briefing, or the end-of-day wrap, then the emails. Exits 1 if the run or an email failed."""
+    from .app import Engine
+
+    cfg.briefing.notify_morning = cfg.briefing.notify_evening = False   # no desktop to notify
+    e = Engine(cfg)
+    say = e._say
+
+    def loud(msg: str) -> None:
+        say(msg)
+        print(msg, flush=True)
+
+    e._say = loud
+    e.running = True
+    if args.edition == "morning":
+        e._run()
+    else:
+        e._brief("evening")
+    if e.error or e.mail_error:
+        print(f"FAILED: {e.error or e.mail_error}", flush=True)
+        return 1
     return 0
 
 
@@ -308,12 +336,13 @@ def cmd_scan(cfg: Config, args) -> int:
 def cmd_check(cfg: Config, args) -> int:
     from pydantic import BaseModel
 
-    from .llm import LLMError, OllamaLLM
+    from .llm import LLMError, make_llm
 
-    llm = OllamaLLM(cfg.ollama)
+    llm = make_llm(cfg)
     try:
         name = llm.check()
-        _say(f"Ollama is reachable at {cfg.ollama.host} and {name} is installed.")
+        _say(f"Ollama is reachable at {cfg.ollama.host} and {name} is installed." if getattr(llm, "local", True)
+             else f"The online AI service at {cfg.llm.base_url} accepted the key and offers {name}.")
 
         class Ping(BaseModel):
             ticker: str
@@ -396,6 +425,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("news", help="show the headlines the agents would read (no AI)")
 
+    jb = sub.add_parser("job", help="one scheduled run without the dashboard: picks or wrap, then emails")
+    jb.add_argument("edition", choices=["morning", "evening"])
+
     ml = sub.add_parser("mail", help="the mailing list for the morning picks and the end-of-day wrap")
     ml.add_argument("action", choices=["list", "add", "remove", "test", "send"])
     ml.add_argument("email", nargs="?", help="address to add or remove; for send: morning or evening")
@@ -432,6 +464,6 @@ def main(argv: list[str] | None = None) -> int:
         _say(f"Config error: {exc}")
         return 2
     _setup_logging(cfg, args.verbose, to_file=args.command == "app")
-    commands = {"plan": cmd_plan, "holdings": cmd_holdings, "setup": cmd_setup, "app": cmd_app, "run": cmd_run, "news": cmd_news, "brief": cmd_brief, "export": cmd_export, "mail": cmd_mail, "scan": cmd_scan, "check": cmd_check,
+    commands = {"plan": cmd_plan, "holdings": cmd_holdings, "setup": cmd_setup, "app": cmd_app, "run": cmd_run, "news": cmd_news, "brief": cmd_brief, "export": cmd_export, "mail": cmd_mail, "job": cmd_job, "scan": cmd_scan, "check": cmd_check,
                 "autostart": cmd_autostart}
     return commands[args.command](cfg, args)

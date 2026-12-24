@@ -39,6 +39,21 @@ class OllamaConfig:
 
 
 @dataclass
+class LLMConfig:
+    """Where the AI runs. "ollama" = on this computer (the [ollama] section). "openai" = any online service
+    with an OpenAI-compatible API (Google Gemini, OpenRouter, DeepInfra, Groq, ...)."""
+    provider: str = "ollama"
+    base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"   # Gemini
+    model: str = "gemini-flash-lite-latest"
+    api_key: str = ""               # only in config.local.toml or DAILYPICKS_LLM_API_KEY, never config.toml
+    temperature: float = 0.2
+    max_output_tokens: int = 8192
+    timeout_seconds: float = 180
+    max_retries: int = 2            # re-asks when the answer isn't valid JSON
+    requests_per_minute: float = 10 # free tiers limit how fast you may call them
+
+
+@dataclass
 class DataConfig:
     universe_file: str = "universe.toml"
     history_period: str = "2y"
@@ -105,6 +120,7 @@ class AppConfig:
 @dataclass
 class Config:
     ollama: OllamaConfig = field(default_factory=OllamaConfig)
+    llm: LLMConfig = field(default_factory=LLMConfig)
     data: DataConfig = field(default_factory=DataConfig)
     news: NewsConfig = field(default_factory=NewsConfig)
     picks: PicksConfig = field(default_factory=PicksConfig)
@@ -134,6 +150,8 @@ class Config:
         bad = [n for n, u in self.news.feeds.items() if not str(u).startswith("https://")]
         if bad:
             raise ValueError(f"news feeds must be https:// URLs: {bad}")
+        if self.llm.provider not in ("ollama", "openai"):
+            raise ValueError("llm.provider must be ollama or openai")
         if not 0 <= self.briefing.evening_hour <= 23:
             raise ValueError("briefing.evening_hour must be an hour from 0 to 23")
         if self.app.host not in ("127.0.0.1", "localhost", "::1"):
@@ -179,6 +197,9 @@ def load_config(path: str | Path | None = None) -> Config:
             if f == path and (data.get("mail") or {}).get("password"):
                 raise ValueError(f"{f.name} is shared with the project, so it must not hold your email password: "
                                  f"move it to {LOCAL_CONFIG} (git ignores that file).")
+            if f == path and (data.get("llm") or {}).get("api_key"):
+                raise ValueError(f"{f.name} is shared with the project, so it must not hold your AI API key: "
+                                 f"move it to {LOCAL_CONFIG} or the DAILYPICKS_LLM_API_KEY environment variable.")
             _merge(cfg, data, "")
     cfg.base_dir = path.parent
     return cfg

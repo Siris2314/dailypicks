@@ -223,3 +223,141 @@ class OllamaLLM:
 
 def dumps(obj: BaseModel) -> str:
     return json.dumps(obj.model_dump(), indent=2)
+
+
+# ---------------------------------------------------------------- online providers (OpenAI-compatible API)
+
+API_KEY_ENV = "DAILYPICKS_LLM_API_KEY"
+
+
+class OnlineLLM:
+    """Any service with an OpenAI-compatible chat API (Google Gemini, OpenRouter, DeepInfra, Groq, ...).
+    Same contract as OllamaLLM: validated pydantic objects, enum-restricted tickers and headline ids."""
+
+    local = False
+
+    def __init__(self, cfg):
+        import os
+
+        self.cfg = cfg
+        self.key = os.environ.get(API_KEY_ENV) or cfg.api_key
+        self.calls: list[CallRecord] = []
+        self._last_request = 0.0
+        self._schema_ok = True   # falls back to plain JSON mode if the service rejects the schema
+
+    # -- http
+    def _request(self, method: str, path: str, body: dict | None = None) -> dict:
+        import ssl
+        import urllib.error
+        import urllib.request
+
+        url = self.cfg.base_url.rstrip("/") + "/" + path
+        data = json.dumps(body).encode() if body is not None else None
+        for attempt in range(4):
+            wait = 60 / max(self.cfg.requests_per_minute, 0.1) - (time.monotonic() - self._last_request)
+            if wait > 0:
+                time.sleep(wait)
+            self._last_request = time.monotonic()
+            req = urllib.request.Request(url, data=data, method=method, headers={
+                "Authorization": f"Bearer {self.key}", "Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=self.cfg.timeout_seconds,
+                                            context=ssl.create_default_context()) as resp:
+                    return json.loads(resp.read())
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", "replace")[:400]
+                if exc.code in (429, 500, 502, 503, 504) and attempt < 3:
+                    delay = float(exc.headers.get("Retry-After") or 0) or 20 * (attempt + 1)
+                    log.warning("%s answered %s; retrying in %.0fs", url.split("/")[2], exc.code, delay)
+                    time.sleep(min(delay, 90))
+                    continue
+                if exc.code in (401, 403):
+                    raise LLMError(f"the AI service refused the API key ({exc.code}). Check {API_KEY_ENV} or "
+                                   f"[llm] api_key in config.local.toml.") from exc
+                raise LLMError(f"the AI service answered {exc.code}: {detail}") from exc
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                if attempt < 3:
+                    time.sleep(10 * (attempt + 1))
+                    continue
+                raise LLMError(f"couldn't reach the AI service at {self.cfg.base_url}: {exc}") from exc
+        raise LLMError("the AI service kept refusing requests (rate limit); try again later")
+
+    def check(self) -> str:
+        if not self.key:
+            raise LLMError(f"no API key for the online AI service: set {API_KEY_ENV} or [llm] api_key in "
+                           "config.local.toml")
+        listed = self._request("GET", "models")
+        names = {str(m.get("id", "")).removeprefix("models/") for m in listed.get("data", [])}
+        if names and self.cfg.model not in names:
+            raise LLMError(f"model {self.cfg.model!r} isn't offered by this service. Some it offers: "
+                           f"{', '.join(sorted(names)[:12])}")
+        return self.cfg.model
+
+    def unload(self) -> bool:
+        return False   # nothing is loaded on this computer
+
+    # -- structured output
+    def structured(self, *, agent: str, system: str, user: str, schema: type[T],
+                   allowed_tickers: list[str] | None = None,
+                   enums: dict[str, list[str]] | None = None) -> T:
+        allowed = _enum_map(allowed_tickers, enums)
+        fmt = build_json_schema(schema, allowed_tickers, enums)
+        sys_text = (system + "\n\nRespond with a single JSON object matching the required schema. No prose "
+                    "outside the JSON.")
+        messages = [{"role": "system", "content": sys_text}, {"role": "user", "content": user}]
+        last_err, start = "", time.monotonic()
+        for attempt in range(1, self.cfg.max_retries + 2):
+            body: dict[str, Any] = {"model": self.cfg.model, "messages": messages,
+                                    "temperature": self.cfg.temperature, "max_tokens": self.cfg.max_output_tokens}
+            if self._schema_ok:
+                body["response_format"] = {"type": "json_schema",
+                                           "json_schema": {"name": schema.__name__, "schema": fmt, "strict": False}}
+            else:
+                body["response_format"] = {"type": "json_object"}
+                body["messages"] = [{"role": "system", "content": sys_text + "\n\nJSON schema:\n" + json.dumps(fmt)},
+                                    messages[1], *messages[2:]]
+            try:
+                resp = self._request("POST", "chat/completions", body)
+            except LLMError as exc:
+                if self._schema_ok and "400" in str(exc) and "schema" in str(exc).lower():
+                    log.warning("%s: the service rejected the JSON schema; using plain JSON mode", agent)
+                    self._schema_ok = False
+                    continue
+                raise LLMError(f"{agent}: {exc}") from exc
+            choice = (resp.get("choices") or [{}])[0]
+            content = ((choice.get("message") or {}).get("content") or "").strip()
+            usage = resp.get("usage") or {}
+            if choice.get("finish_reason") == "length":
+                last_err = f"output hit the {self.cfg.max_output_tokens}-token limit"
+                log.warning("%s: %s on attempt %d; retrying", agent, last_err, attempt)
+                messages = [messages[0], {"role": "user", "content": user + "\n\nImportant: keep every text "
+                                          "field to one to three short sentences. Do not repeat yourself."}]
+                continue
+            content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content)   # some services wrap JSON in a fence
+            try:
+                obj = schema.model_validate_json(content)
+                bad = _check_values(obj, {k: set(v) for k, v in allowed.items()})
+                if bad:
+                    raise ValueError(f"values not in the provided data: {bad}")
+            except (ValidationError, ValueError) as exc:
+                last_err = str(exc)[:800]
+                log.info("%s: invalid output on attempt %d: %s", agent, attempt, last_err.splitlines()[0])
+                messages = [*messages, {"role": "assistant", "content": content},
+                            {"role": "user", "content": f"That JSON was invalid:\n{last_err}\nReturn corrected JSON only."}]
+                continue
+            self.calls.append(CallRecord(agent=agent, seconds=round(time.monotonic() - start, 1),
+                                         prompt_tokens=usage.get("prompt_tokens"),
+                                         output_tokens=usage.get("completion_tokens"), attempts=attempt))
+            return obj
+        raise LLMError(f"{agent}: no valid output after {self.cfg.max_retries + 1} attempts: {last_err}")
+
+
+def make_llm(cfg):
+    """The model this configuration asks for: Ollama on this computer, or an online service."""
+    if cfg.llm.provider == "openai":
+        return OnlineLLM(cfg.llm)
+    return OllamaLLM(cfg.ollama)
+
+
+def model_name(cfg) -> str:
+    return cfg.llm.model if cfg.llm.provider == "openai" else cfg.ollama.model

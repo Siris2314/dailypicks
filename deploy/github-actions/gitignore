@@ -1,0 +1,6 @@
+# .gitignore for your private Daily Picks runner repository
+app/
+.cache/
+logs/
+__pycache__/
+*.pdf

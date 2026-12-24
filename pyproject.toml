@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "dailypicks"
 version = "0.1.0"
-description = "Two news-driven ETF picks every day, from AI agents running on your own computer (Ollama)"
+description = "Two news-driven ETF picks a day with cited news briefings, from AI agents on your own computer (Ollama) or online"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
