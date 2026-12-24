@@ -53,11 +53,17 @@ def _local(tag: str) -> str:
 
 
 def _child_text(el, *names: str) -> str:
-    for c in el:
-        if _local(c.tag) in names:
-            if _local(c.tag) == "link" and c.get("href"):
-                return c.get("href")
-            return (c.text or "").strip()
+    """The first non-empty child among names, in the order given (not document order: MarketWatch puts a
+    non-URL <guid> before <link>)."""
+    kids = list(el)
+    for name in names:
+        for c in kids:
+            if _local(c.tag) == name:
+                if name == "link" and c.get("href"):
+                    return c.get("href")
+                text = (c.text or "").strip()
+                if text:
+                    return text
     return ""
 
 

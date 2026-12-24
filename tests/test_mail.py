@@ -115,7 +115,8 @@ def test_one_encrypted_message_per_person(smtp, mail_cfg):
 
 def test_morning_email_leaves_out_your_portfolio():
     subject, text, body = mailer.morning_email(REPORT, BRIEFING | {"edition": "morning", "label": "Morning briefing"})
-    assert subject == "Daily Picks · Wed Dec 23: SCHD"
+    assert subject == "Morning News (Wed, Dec 23)"
+    assert body.index("SCHD") < body.index("Chips slid."), "the recommendation comes before the news"
     for out in (text, body):
         assert "Rates are high." in out and "IVV" not in out and "VGT" not in out
         assert "Add to a fund you own" not in out and "You already own it" not in out and "BUY MORE" not in out
@@ -125,6 +126,8 @@ def test_morning_email_leaves_out_your_portfolio():
 
 def test_evening_email_escapes_text():
     subject, text, body = mailer.evening_email(BRIEFING)
+    assert subject == "Evening News (Wed, Dec 23)"
+    assert 'href="https://example.com/c"' in body and "Chips slide" in body, "articles show their headline as the link"
     assert "Stocks &lt;dip&gt; on chip rules" in body and "<dip>" not in body
     assert "S&P 500 -0.38%" in text and "https://example.com/c" in text
 

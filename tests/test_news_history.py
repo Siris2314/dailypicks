@@ -107,3 +107,10 @@ def test_picks_wait_for_a_trading_day_before_counting():
     assert rows == [] and summary == {"count": 0, "pending": 1}, "weekend: no new prices, nothing to score yet"
     rows, summary = track_record(h, {"GLD": 103.0}, 505.0, date(2026, 12, 22), as_of="2026-12-21")
     assert summary["count"] == 1 and summary["pending"] == 0 and rows[0].beat is True
+
+
+def test_link_is_preferred_over_a_non_url_guid():
+    from etf_research.data.news import parse_feed
+    xml = b"""<rss><channel><item><guid isPermaLink="false">WP-MKTW-1</guid><title>Stocks slip</title>
+    <link>https://www.marketwatch.com/story/x</link><pubDate>Thu, 24 Dec 2026 02:52:00 GMT</pubDate></item></channel></rss>"""
+    assert parse_feed(xml, "MarketWatch")[0]["link"] == "https://www.marketwatch.com/story/x"

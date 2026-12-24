@@ -176,6 +176,13 @@ def send(s: Sender, to: list[str], subject: str, text: str, body_html: str, time
 
 
 # ---------------------------------------------------------------- the emails
+# Table layout with inline styles: what email apps (Gmail, Outlook, Apple Mail) render reliably.
+
+FONT = "-apple-system,Segoe UI,Helvetica,Arial,sans-serif"
+INK, BODY, MUTED, LINE, BRAND = "#0f1729", "#3d4657", "#6b7487", "#e4e7ed", "#2f55e4"
+UP, DOWN = "#0b7a45", "#c3302a"
+LINKS_PER_POINT = 2
+
 
 def _e(v: Any) -> str:
     return html.escape(str(v if v is not None else ""), quote=True)
@@ -190,147 +197,184 @@ def _pct(v: float | None, digits: int = 1) -> str:
 
 
 def _color(v: float | None) -> str:
-    return "#5b6475" if v is None else ("#0e8a4f" if v >= 0 else "#c8322b")
+    return MUTED if v is None else (UP if v >= 0 else DOWN)
 
 
-def _wrap(title: str, preheader: str, inner: str) -> str:
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>{_e(title)}</title></head>
-<body style="margin:0;padding:0;background:#f5f6f8;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#0f1729">
-<span style="display:none;max-height:0;overflow:hidden">{_e(preheader)}</span>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f6f8"><tr><td align="center" style="padding:24px 12px">
+def _day(iso: str) -> str:
+    return datetime.fromisoformat(iso).strftime("%a, %b %d").replace(" 0", " ")
+
+
+def _wrap(title: str, preheader: str, greeting: str, date_text: str, inner: str) -> str:
+    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light"><title>{_e(title)}</title></head>
+<body style="margin:0;padding:0;background:#f1f3f6;font-family:{FONT};color:{INK};-webkit-text-size-adjust:100%">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">{_e(preheader)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f3f6"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%">
-<tr><td style="padding:0 4px 14px;font-size:14px;font-weight:700"><span style="display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:6px;background:#3b5bff;color:#fff;font-size:12px;margin-right:8px">D</span>Daily Picks</td></tr>
+<tr><td style="padding:0 6px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td style="font-size:15px;font-weight:700;color:{INK}"><span style="display:inline-block;width:24px;height:24px;line-height:24px;text-align:center;border-radius:7px;background:{BRAND};color:#fff;font-size:13px;margin-right:8px;vertical-align:middle">D</span><span style="vertical-align:middle">Daily Picks</span></td>
+<td align="right" style="font-size:13px;color:{MUTED}">{_e(date_text)}</td></tr></table></td></tr>
+<tr><td style="padding:0 6px 16px;font-size:24px;line-height:1.3;font-weight:700;letter-spacing:-.01em">{_e(greeting)}</td></tr>
 {inner}
-<tr><td style="padding:18px 4px;font-size:11.5px;line-height:1.5;color:#7a8396">{_e(DISCLAIMER)}<br><br>
+<tr><td style="padding:22px 6px 8px;font-size:12px;line-height:1.6;color:{MUTED}">{_e(DISCLAIMER)}<br><br>
 You're getting this because you're on someone's Daily Picks mailing list. Reply with "unsubscribe" to be taken off it.</td></tr>
 </table></td></tr></table></body></html>"""
 
 
-def _card(inner: str) -> str:
-    return (f'<tr><td style="background:#ffffff;border:1px solid #e6e8ee;border-radius:14px;padding:22px 24px">'
-            f'{inner}</td></tr><tr><td style="height:14px"></td></tr>')
+def _card(inner: str, label: str = "") -> str:
+    lab = (f'<div style="font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:{MUTED};'
+           f'margin-bottom:12px">{_e(label)}</div>') if label else ""
+    return (f'<tr><td style="background:#ffffff;border:1px solid {LINE};border-radius:16px;padding:24px 24px 22px">'
+            f'{lab}{inner}</td></tr><tr><td style="height:16px;line-height:16px">&nbsp;</td></tr>')
 
 
-def _links(items: list[dict]) -> str:
-    out = []
-    for s in items:
-        u = _url(s.get("link", ""))
-        label = _e(s.get("source", ""))
-        out.append(f'<a href="{_e(u)}" style="color:#3b5bff;text-decoration:none;font-size:12px;font-weight:600">{label}</a>'
-                   if u else f'<span style="color:#7a8396;font-size:12px;font-weight:600">{label}</span>')
-    return (' <span style="color:#b8bfcc">·</span> '.join(out)) if out else ""
+def _article(s: dict) -> str:
+    """One tappable box per article: the source, then its headline."""
+    u = _url(s.get("link", ""))
+    inner = (f'<span style="display:block;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;'
+             f'color:{MUTED};margin-bottom:2px">{_e(s.get("source", ""))}</span>'
+             f'<span style="font-size:14px;line-height:1.4;color:{BRAND if u else BODY};font-weight:600">'
+             f'{_e(s.get("title", ""))}{" &rsaquo;" if u else ""}</span>')
+    box = f"display:block;padding:10px 14px;margin-top:8px;border:1px solid {LINE};border-radius:10px;background:#f8f9fb;text-decoration:none"
+    return f'<a href="{_e(u)}" target="_blank" style="{box}">{inner}</a>' if u else f'<div style="{box}">{inner}</div>'
 
 
-def briefing_parts(b: dict) -> tuple[str, list[str]]:
-    """HTML rows and text lines for a news briefing (see briefing.py)."""
+def _articles(items: list[dict], limit: int = LINKS_PER_POINT) -> str:
+    """Clickable articles first; one without a link only when nothing else backs the point."""
+    linked = [s for s in items if _url(s.get("link", ""))]
+    return "".join(_article(s) for s in (linked or items)[:limit])
+
+
+def _text_links(items: list[dict], limit: int = LINKS_PER_POINT) -> list[str]:
+    items = [s for s in items if _url(s.get("link", ""))] or items
+    return [f'  {s["source"]}: {s["title"]}' + (f'\n  {s["link"]}' if _url(s.get("link", "")) else "") for s in items[:limit]]
+
+
+def _h(text: str, size: int = 17, top: int = 22) -> str:
+    return f'<div style="font-size:{size}px;line-height:1.35;font-weight:700;color:{INK};margin:{top}px 0 4px">{_e(text)}</div>'
+
+
+def _p(text: str, size: int = 15.5, color: str = BODY) -> str:
+    return f'<div style="font-size:{size}px;line-height:1.6;color:{color}">{_e(text)}</div>'
+
+
+def _moves(m: dict) -> tuple[str, list[str]]:
+    cells = []
+    for i in m["items"]:
+        if i["kind"] == "yield":
+            v, c = f'{i["last"]:.2f}%', INK
+        elif i["kind"] == "level":
+            v, c = f'{i["last"]:.1f}', INK
+        else:
+            v, c = _pct(i["change_pct"] / 100, 2), _color(i["change_pct"])
+        cells.append(f'<td width="33%" style="padding:9px 10px;border:1px solid #eef0f4;font-size:12.5px;color:{MUTED}">'
+                     f'{_e(i["label"])}<br><span style="font-size:15px;font-weight:700;color:{c}">{_e(v)}</span></td>')
+    rows = "".join(f"<tr>{''.join(cells[k:k + 3])}</tr>" for k in range(0, len(cells), 3))
+    html_ = (f'<div style="font-size:13px;color:{MUTED};margin:20px 0 8px">How markets moved, {_e(_day(m["session"]))} close</div>'
+             f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">{rows}</table>')
+    text = ["How markets moved: " + ", ".join(f'{i["label"]} {i["change_pct"]:+.2f}%' for i in m["items"] if i["kind"] == "price"), ""]
+    return html_, text
+
+
+def briefing_parts(b: dict, label: str | None = None) -> tuple[str, list[str]]:
+    """The news briefing (see briefing.py) as one card, and as plain text."""
     by_n = {s["n"]: s for s in b.get("sources", [])}
 
     def cited(ns):
         return [by_n[n] for n in ns if n in by_n]
 
-    h = [f'<div style="font-size:11.5px;font-weight:700;letter-spacing:.06em;color:#7a8396;text-transform:uppercase">'
-         f'{_e(b["label"])}</div><div style="font-size:20px;font-weight:700;line-height:1.3;margin:6px 0 8px">'
-         f'{_e(b["headline"])}</div><div style="font-size:14.5px;line-height:1.55;color:#4a5468">{_e(b["summary"])}</div>'
-         f'<div style="margin-top:6px">{_links(cited(b.get("summary_cites", [])))}</div>']
-    t = [b["label"].upper(), b["headline"], "", b["summary"], ""]
+    h = [_h(b["headline"], 20, 0), '<div style="height:8px"></div>', _p(b["summary"]),
+         _articles(cited(b.get("summary_cites", [])), 3)]
+    t = [(label or b["label"]).upper(), "", b["headline"], "", b["summary"]] + _text_links(cited(b.get("summary_cites", [])), 3) + [""]
     m = b.get("moves")
     if m and m.get("items"):
-        cells = []
-        for i in m["items"]:
-            if i["kind"] == "yield":
-                v, c = f'{i["last"]:.2f}%', "#0f1729"
-            elif i["kind"] == "level":
-                v, c = f'{i["last"]:.1f}', "#0f1729"
-            else:
-                v, c = _pct(i["change_pct"] / 100, 2), _color(i["change_pct"])
-            cells.append(f'<td style="padding:6px 8px;border:1px solid #eef0f4;font-size:12px;color:#7a8396">{_e(i["label"])}'
-                         f'<br><b style="font-size:14px;color:{c}">{_e(v)}</b></td>')
-        rows = "".join(f"<tr>{''.join(cells[k:k + 4])}</tr>" for k in range(0, len(cells), 4))
-        h.append(f'<div style="margin:16px 0 4px;font-size:12px;color:#7a8396">How markets moved ({_e(m["session"])} close)</div>'
-                 f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">{rows}</table>')
-        t.append("How markets moved: " + ", ".join(
-            f'{i["label"]} {i["change_pct"]:+.2f}%' for i in m["items"] if i["kind"] == "price"))
-        t.append("")
+        mh, mt = _moves(m)
+        h.append(mh)
+        t += mt
     for s in b.get("sections", []):
-        h.append(f'<div style="margin:18px 0 6px;font-size:11.5px;font-weight:700;letter-spacing:.06em;color:#7a8396;'
-                 f'text-transform:uppercase;border-bottom:1px solid #eef0f4;padding-bottom:4px">{_e(s["name"])}</div>')
-        t.append(s["name"].upper())
+        h.append(f'<div style="font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:{MUTED};'
+                 f'margin:28px 0 0;padding-bottom:8px;border-bottom:1px solid {LINE}">{_e(s["name"])}</div>')
+        t += [s["name"].upper(), ""]
         for p in s["points"]:
-            h.append(f'<div style="font-size:14px;line-height:1.55;color:#4a5468;margin:8px 0"><b style="color:#0f1729">'
-                     f'{_e(p["title"])}.</b> {_e(p["text"])} {_links(cited(p["cites"]))}</div>')
-            t.append(f'- {p["title"]}. {p["text"]}')
-        t.append("")
+            h += [_h(p["title"], 16.5, 16), _p(p["text"]), _articles(cited(p["cites"]))]
+            t += [p["title"], p["text"]] + _text_links(cited(p["cites"])) + [""]
     for title, key in (("What it means for ETF investors", "for_investors"),
                        ("Watch today" if b.get("edition") == "morning" else "Watch tomorrow", "watch_next")):
         if b.get(key):
-            h.append(f'<div style="margin:18px 0 6px;font-size:13px;font-weight:700">{_e(title)}</div>')
-            h += [f'<div style="font-size:14px;line-height:1.55;color:#4a5468;margin:6px 0">• {_e(x["text"])} '
-                  f'{_links(cited(x["cites"]))}</div>' for x in b[key]]
+            h.append(f'<div style="margin-top:26px;padding:16px 18px;border-radius:12px;background:#f4f6fd;'
+                     f'border-left:4px solid {BRAND}"><div style="font-size:15px;font-weight:700;color:{INK};margin-bottom:6px">{_e(title)}</div>'
+                     + "".join(f'<div style="font-size:15px;line-height:1.6;color:{BODY};margin-top:6px">&bull; {_e(x["text"])}</div>'
+                               for x in b[key]) + "</div>")
             t += [title.upper()] + [f'- {x["text"]}' for x in b[key]] + [""]
-    t.append("Sources:")
-    t += [f'{s["n"]}. {s["source"]}: {s["title"]} {s.get("link") or ""}'.rstrip() for s in b.get("sources", [])]
-    return _card("".join(h)), t
+    return _card("".join(h), label or b["label"]), t
 
 
-def _pick_card(p: dict, hmap: dict[str, dict], n: int) -> tuple[str, list[str]]:
+def _pick(p: dict, hmap: dict[str, dict], n: int, last: bool) -> tuple[str, list[str]]:
     m = p.get("numbers") or {}
-    why = p.get("why_public") or p.get("headline") or ""
+    why = p.get("why_public") or ""
     price = f'${p["price"]:,.2f}' if p.get("price") else ""
+    week = m.get("ret_1w")
     srcs = [hmap[i] for i in p.get("headline_ids", []) if i in hmap]
     fee = m.get("expense_pct")
-    stats = (f'1 month <b style="color:{_color(m.get("ret_1m"))}">{_pct(m.get("ret_1m"))}</b> &nbsp;·&nbsp; '
-             f'1 year <b style="color:{_color(m.get("ret_12m"))}">{_pct(m.get("ret_12m"))}</b> &nbsp;·&nbsp; '
-             f'fee <b>{"n/a" if fee is None else f"{fee:.2f}%"}</b>')
-    h = (f'<div style="font-size:11.5px;font-weight:700;letter-spacing:.06em;color:#7a8396">PICK {n:02d} '
-         f'<span style="color:#0e8a4f;background:#e5f6ed;border-radius:5px;padding:2px 7px;margin-left:6px">BUY</span></div>'
-         f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px"><tr>'
-         f'<td style="font-size:30px;font-weight:800;letter-spacing:-.02em">{_e(p["ticker"])}</td>'
-         f'<td align="right" style="font-size:18px;font-weight:700">{_e(price)}</td></tr></table>'
-         f'<div style="font-size:13px;color:#7a8396;margin-bottom:10px">{_e(p.get("name", ""))}</div>'
-         f'<div style="font-size:16px;font-weight:650;line-height:1.4;margin-bottom:8px">{_e(p["headline"])}</div>'
-         f'<div style="font-size:14px;line-height:1.55;color:#4a5468">{_e(why)}</div>'
-         f'<div style="font-size:13px;color:#4a5468;margin:12px 0">{stats}</div>'
-         f'<div style="font-size:13.5px;line-height:1.5;color:#4a5468;margin:6px 0"><b style="color:#0f1729">What it is:</b> {_e(p.get("what_it_is", ""))}</div>'
-         f'<div style="font-size:13.5px;line-height:1.5;color:#4a5468;margin:6px 0"><b style="color:#c8322b">What could go wrong:</b> {_e(p.get("risk", ""))}</div>'
-         + (f'<div style="margin-top:8px;font-size:13px;color:#4a5468">Based on: {_links(srcs)}</div>' if srcs else ""))
-    t = [f'PICK {n}: BUY {p["ticker"]} ({p.get("name", "")}) {price}', p["headline"], why,
-         f'1 month {_pct(m.get("ret_1m"))} · 1 year {_pct(m.get("ret_12m"))} · fee {"n/a" if fee is None else f"{fee:.2f}%"}',
-         f'What it is: {p.get("what_it_is", "")}', f'What could go wrong: {p.get("risk", "")}']
-    t += [f'Source: {s["source"]}: {s["title"]} {s.get("link") or ""}'.rstrip() for s in srcs]
-    return _card(h), t + [""]
+    stats = (f'1 month <b style="color:{_color(m.get("ret_1m"))}">{_pct(m.get("ret_1m"))}</b> &nbsp;&middot;&nbsp; '
+             f'1 year <b style="color:{_color(m.get("ret_12m"))}">{_pct(m.get("ret_12m"))}</b> &nbsp;&middot;&nbsp; '
+             f'yearly fee <b style="color:{INK}">{"n/a" if fee is None else f"{fee:.2f}%"}</b>')
+    h = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
+         f'<td style="vertical-align:top"><span style="display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;'
+         f'color:{UP};background:#e3f5ea;border-radius:6px;padding:3px 8px;margin-bottom:6px">BUY</span><br>'
+         f'<span style="font-size:30px;font-weight:800;letter-spacing:-.02em;color:{INK}">{_e(p["ticker"])}</span><br>'
+         f'<span style="font-size:13px;color:{MUTED}">{_e(p.get("name", ""))}</span></td>'
+         f'<td align="right" style="vertical-align:top;white-space:nowrap"><span style="font-size:19px;font-weight:700;color:{INK}">{_e(price)}</span><br>'
+         + (f'<span style="font-size:13px;font-weight:600;color:{_color(week)}">{_pct(week)} this week</span>' if week is not None else "")
+         + '</td></tr></table>'
+         + _h(p["headline"], 17, 14)
+         + (_p(why) if why and why != p["headline"] else "")
+         + f'<div style="font-size:14px;line-height:1.6;color:{BODY};margin-top:10px"><b style="color:{DOWN}">What could go wrong:</b> {_e(p.get("risk", ""))}</div>'
+         + f'<div style="font-size:13.5px;color:{BODY};margin-top:10px">{stats}</div>'
+         + _articles(srcs)
+         + ("" if last else f'<div style="height:1px;background:{LINE};margin:22px 0"></div>'))
+    t = [f'{n}. BUY {p["ticker"]} ({p.get("name", "")}) {price}', p["headline"]]
+    t += [why] if why and why != p["headline"] else []
+    t += [f'What could go wrong: {p.get("risk", "")}',
+          f'1 month {_pct(m.get("ret_1m"))} · 1 year {_pct(m.get("ret_12m"))} · fee {"n/a" if fee is None else f"{fee:.2f}%"}']
+    return h, t + _text_links(srcs) + [""]
 
 
 def morning_email(report: dict, briefing: dict | None) -> tuple[str, str, str]:
-    """(subject, text, html) for today's picks plus the morning briefing."""
-    day = datetime.fromisoformat(report["day"]).strftime("%a %b %d")
+    """(subject, text, html): today's two picks first, then the morning news."""
+    day = _day(report["day"])
+    subject = f"Morning News ({day})"
     tickers = " and ".join(p["ticker"] for p in report["picks"])
-    subject = f"Daily Picks · {day}: {tickers}"
     hmap = {h["id"]: h for h in report.get("headlines", [])}
-    brief = report.get("brief") or {}
-    rows = [_card(f'<div style="font-size:24px;font-weight:750;letter-spacing:-.02em">Today\'s picks: {_e(tickers)}</div>'
-                  f'<div style="font-size:14.5px;line-height:1.55;color:#4a5468;margin-top:8px">{_e(brief.get("summary", ""))}</div>')]
-    text = [f"TODAY'S PICKS: {tickers}", brief.get("summary", ""), ""]
+    picks_html, text = [], [f"TODAY'S PICKS: BUY {tickers}", ""]
     for n, p in enumerate(report["picks"], 1):
-        h, t = _pick_card(p, hmap, n)
+        h, t = _pick(p, hmap, n, last=n == len(report["picks"]))
+        picks_html.append(h)
+        text += t
+    rows = [_card("".join(picks_html), f"Today's picks: buy {tickers}")]
+    if briefing:
+        h, t = briefing_parts(briefing, "The morning news")
         rows.append(h)
         text += t
-    if briefing:
-        h, t = briefing_parts(briefing)
-        rows.append(h)
-        text += [""] + t
-    text += ["", DISCLAIMER]
-    return subject, "\n".join(text), _wrap(subject, brief.get("summary", "")[:140], "".join(rows))
+    else:
+        brief = (report.get("brief") or {}).get("summary")
+        if brief:
+            rows.append(_card(_p(brief), "The market this morning"))
+            text += ["THE MARKET THIS MORNING", brief, ""]
+    text += [DISCLAIMER]
+    pre = f"Today's picks: buy {tickers}. " + ((briefing or {}).get("headline") or "")
+    return subject, "\n".join(text), _wrap(subject, pre[:150], "Good morning. Here are today's two picks.", day, "".join(rows))
 
 
 def evening_email(briefing: dict) -> tuple[str, str, str]:
-    day = datetime.fromisoformat(briefing["generated"]).strftime("%a %b %d")
-    subject = f"Daily Picks · End of day, {day}: {briefing['headline']}"[:160]
-    h, t = briefing_parts(briefing)
-    return subject, "\n".join(t + ["", DISCLAIMER]), _wrap(subject, briefing["summary"][:140], h)
+    day = _day(briefing["generated"][:10])
+    subject = f"Evening News ({day})"
+    h, t = briefing_parts(briefing, "The day's news")
+    return (subject, "\n".join(t + [DISCLAIMER]),
+            _wrap(subject, briefing["headline"][:150], "Good evening. Here's how today went.", day, h))
 
 
 def test_email() -> tuple[str, str, str]:
-    subject = "Daily Picks · test email"
+    subject = "Daily Picks test email"
     body = "If you can read this, Daily Picks can send the morning and end-of-day emails."
-    return subject, body + "\n\n" + DISCLAIMER, _wrap(subject, body, _card(f'<div style="font-size:15px">{_e(body)}</div>'))
+    return subject, body + "\n\n" + DISCLAIMER, _wrap(subject, body, "It works.", _day(date.today().isoformat()), _card(_p(body)))
