@@ -20,6 +20,10 @@ on:
         type: choice
         options: [morning, evening]
         default: morning
+      send_emails:
+        description: Send the emails (untick for a test run)
+        type: boolean
+        default: true
 
 permissions:
   contents: write            # to save the picks history back to this repository
@@ -35,6 +39,7 @@ jobs:
     env:
       TZ: America/New_York   # your time zone: dates in emails and "today" follow it
       EDITION: ${{ github.event_name == 'workflow_dispatch' && inputs.edition || (github.event.schedule == '17 11 * * *' && 'morning' || 'evening') }}
+      NO_EMAIL: ${{ github.event_name == 'workflow_dispatch' && !inputs.send_emails && '--no-email' || '' }}
     steps:
       - name: Your settings and history
         uses: actions/checkout@v4
@@ -62,7 +67,7 @@ jobs:
           restore-keys: dailypicks-data-
 
       - name: Run (${{ env.EDITION }})
-        run: dailypicks --config config.toml job "$EDITION"
+        run: dailypicks --config config.toml job "$EDITION" $NO_EMAIL
         env:
           DAILYPICKS_LLM_API_KEY: ${{ secrets.DAILYPICKS_LLM_API_KEY }}
           DAILYPICKS_SMTP_PASSWORD: ${{ secrets.DAILYPICKS_SMTP_PASSWORD }}

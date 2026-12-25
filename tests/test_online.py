@@ -188,6 +188,10 @@ def test_job_command_exit_codes(cfg, monkeypatch, tmp_path):
     assert cli.main(["--config", str(tmp_path / "config.toml"), "job", "morning"]) == 0
     assert ran == [("morning", False)], "no desktop notifications on a server"
     assert cli.main(["--config", str(tmp_path / "config.toml"), "job", "evening"]) == 1
+    seen = []
+    monkeypatch.setattr(Engine, "_run", lambda self: seen.append(self.cfg.mail.enabled))
+    assert cli.main(["--config", str(tmp_path / "config.toml"), "job", "morning", "--no-email"]) == 0
+    assert seen == [False], "a test run sends no emails"
 
 
 def test_github_actions_templates_load(tmp_path):

@@ -268,6 +268,9 @@ def cmd_job(cfg: Config, args) -> int:
     from .app import Engine
 
     cfg.briefing.notify_morning = cfg.briefing.notify_evening = False   # no desktop to notify
+    if args.no_email:
+        cfg.mail.enabled = False
+        print("Emails are off for this run.", flush=True)
     e = Engine(cfg)
     say = e._say
 
@@ -427,6 +430,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     jb = sub.add_parser("job", help="one scheduled run without the dashboard: picks or wrap, then emails")
     jb.add_argument("edition", choices=["morning", "evening"])
+    jb.add_argument("--no-email", action="store_true", help="make the picks or wrap but send no emails (a test run)")
 
     ml = sub.add_parser("mail", help="the mailing list for the morning picks and the end-of-day wrap")
     ml.add_argument("action", choices=["list", "add", "remove", "test", "send"])
