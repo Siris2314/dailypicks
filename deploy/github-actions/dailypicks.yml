@@ -10,9 +10,14 @@ name: Daily Picks
 
 on:
   schedule:
-    # GitHub's schedule is in UTC and often starts runs 5-30 minutes late.
-    - cron: "17 11 * * *"   # morning: 6:17 AM in New York in winter, 7:17 AM in summer
-    - cron: "23 22 * * *"   # end of day: 5:23 PM in New York in winter, 6:23 PM in summer
+    # Timed around the US stock market: it opens at 9:30 AM and closes at 4:00 PM New York time.
+    # GitHub's schedule is in UTC, so each run is listed twice, once for winter (EST, UTC-5) and once for
+    # summer (EDT, UTC-4); the "when" job below skips the one that doesn't match today. GitHub often starts
+    # scheduled runs 5-30 minutes late.
+    - cron: "45 13 * * *"   # morning, 8:45 AM in winter
+    - cron: "45 12 * * *"   # morning, 8:45 AM in summer
+    - cron: "10 21 * * *"   # after the close, 4:10 PM in winter
+    - cron: "10 20 * * *"   # after the close, 4:10 PM in summer
   workflow_dispatch:         # the "Run workflow" button on the Actions tab
     inputs:
       edition:
@@ -32,13 +37,42 @@ concurrency:
   group: dailypicks
   cancel-in-progress: false
 
+env:
+  TZ: America/New_York       # your time zone: dates in emails and "today" follow it
+
 jobs:
+  when:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+      edition: ${{ steps.check.outputs.edition }}
+    steps:
+      - id: check
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          MANUAL_EDITION: ${{ inputs.edition }}
+        run: |
+          offset=$(date +%z)   # -0500 in winter, -0400 in summer (New York)
+          case "$SCHEDULE" in
+            "45 13 * * *") edition=morning; want=-0500 ;;
+            "45 12 * * *") edition=morning; want=-0400 ;;
+            "10 21 * * *") edition=evening; want=-0500 ;;
+            "10 20 * * *") edition=evening; want=-0400 ;;
+            *)             edition="$MANUAL_EDITION"; want="$offset" ;;   # Run workflow button
+          esac
+          echo "edition=$edition" >> "$GITHUB_OUTPUT"
+          if [ "$offset" = "$want" ]; then echo "run=true" >> "$GITHUB_OUTPUT"
+          else echo "run=false" >> "$GITHUB_OUTPUT"; echo "Not today's time slot (New York is UTC$offset); skipping."
+          fi
+
   run:
+    needs: when
+    if: needs.when.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      TZ: America/New_York   # your time zone: dates in emails and "today" follow it
-      EDITION: ${{ github.event_name == 'workflow_dispatch' && inputs.edition || (github.event.schedule == '17 11 * * *' && 'morning' || 'evening') }}
+      EDITION: ${{ needs.when.outputs.edition }}
       NO_EMAIL: ${{ github.event_name == 'workflow_dispatch' && !inputs.send_emails && '--no-email' || '' }}
     steps:
       - name: Your settings and history

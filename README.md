@@ -353,9 +353,11 @@ service (above) and, for the emails, a mailing list.
    service's key) and `DAILYPICKS_SMTP_PASSWORD` (your email app password).
 4. **Try it:** on the Actions tab, open *Daily Picks*, press *Run workflow* and choose morning.
 
-The morning run starts around 6 AM and the end-of-day run around 5 PM New York time (the schedule is in UTC,
-so both are an hour later in summer, and GitHub often starts scheduled runs 5-30 minutes late). Change `TZ`
-in the workflow to your time zone. After each run, the picks history is committed back to your repository,
+The runs follow the US stock market, which opens at 9:30 AM and closes at 4:00 PM New York time: the
+**Morning News** run starts at 8:45 AM, before the open, and the **Evening News** run at 4:10 PM, after the
+close, all year round (GitHub's schedule is in UTC, so each run is listed for both winter and summer time and
+the one that doesn't match is skipped). GitHub often starts scheduled runs 5-30 minutes late. For another
+time zone, change `TZ` and the four `cron` lines in the workflow. After each run, the picks history is committed back to your repository,
 so the track record keeps growing. If you also run the app on your computer, turn its emails off
 (`[mail] enabled = false` there), or people get each email twice.
 

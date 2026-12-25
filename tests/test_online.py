@@ -204,7 +204,7 @@ def test_github_actions_templates_load(tmp_path):
     assert cfg.llm.provider == "openai" and cfg.mail.enabled and not cfg.mail.password and not cfg.llm.api_key
     assert cfg.data.universe_file == "app/universe.toml"
     wf = (here / "dailypicks.yml").read_text(encoding="utf-8")
-    assert wf.count("17 11 * * *") == 2, "the morning schedule and the edition check must use the same string"
-    assert "23 22 * * *" in wf
+    for cron in ("45 13 * * *", "45 12 * * *", "10 21 * * *", "10 20 * * *"):
+        assert wf.count(cron) == 2, f"schedule {cron} and its time-slot check must use the same string"
     assert "secrets.DAILYPICKS_LLM_API_KEY" in wf and "job \"$EDITION\"" in wf
     assert "app/" in (here / "gitignore").read_text(encoding="utf-8")
