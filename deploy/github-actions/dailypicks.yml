@@ -144,7 +144,7 @@ jobs:
 
       - name: Build the dashboard
         if: success() && vars.DAILYPICKS_SITE_PROJECT != ''
-        run: dailypicks --config config.toml site site
+        run: dailypicks --config config.toml site "$RUNNER_TEMP/site"   # outside the repo: never committed
 
       - name: Publish the dashboard
         if: success() && vars.DAILYPICKS_SITE_PROJECT != ''
@@ -153,7 +153,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           SITE_NAME: ${{ vars.DAILYPICKS_SITE_PROJECT }}
           WRANGLER_SEND_METRICS: "false"
-        run: npx --yes wrangler@4 deploy --name "$SITE_NAME" --assets site --compatibility-date 2026-12-01
+        working-directory: ${{ runner.temp }}
+        run: |
+          # preview_urls false: no extra per-upload addresses (wrangler turns them on unless told not to)
+          printf '{"name": "%s", "compatibility_date": "2026-12-01", "workers_dev": true, "preview_urls": false, "assets": {"directory": "./site"}}\n' "$SITE_NAME" > wrangler.json
+          npx --yes wrangler@4 deploy --config wrangler.json
 
       - name: Save the history
         if: always()
