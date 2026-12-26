@@ -35,12 +35,16 @@ def server(cfg):
 def call(url, body=None, headers=None):
     data = None if body is None else json.dumps(body).encode()
     h = {"Content-Type": "application/json", **(headers or {})}
-    req = urllib.request.Request(url, data=data, headers=h, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=20) as r:  # generous: Windows is sometimes slow on a fresh port
-            return r.status, r.read()
-    except urllib.error.HTTPError as e:
-        return e.code, e.read()
+    for attempt in (1, 2):   # Windows (and antivirus) sometimes drop the first connection to a new local port
+        req = urllib.request.Request(url, data=data, headers=h, method="POST" if body is not None else "GET")
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+        except (ConnectionResetError, TimeoutError, urllib.error.URLError):
+            if attempt == 2:
+                raise
 
 
 def test_serves_dashboard_and_status(server):

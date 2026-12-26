@@ -351,7 +351,38 @@ service (above) and, for the emails, a mailing list.
      `holdings.json` and `overlap.json` (what you own, for picks that fit it) and `plan.json`
 3. **Add two secrets** under Settings → Secrets and variables → Actions: `DAILYPICKS_LLM_API_KEY` (the AI
    service's key) and `DAILYPICKS_SMTP_PASSWORD` (your email app password).
-4. **Try it:** on the Actions tab, open *Daily Picks*, press *Run workflow* and choose morning.
+4. **Try it:** on the Actions tab, open *Daily Picks*, press *Run workflow* and choose morning (untick
+   *Send the emails* for a test).
+5. **Start it on time.** GitHub's own schedule is often late, sometimes by hours, so it's only a backup. A free
+   timer service such as [cron-job.org](https://cron-job.org) starts each run on time: create a
+   [fine-grained token](https://github.com/settings/personal-access-tokens) for your runner repository only,
+   with *Actions: Read and write*, then two daily jobs (8:45 and 16:10, time zone America/New_York) that send
+   `POST https://api.github.com/repos/YOU/YOUR-RUNNER/actions/workflows/dailypicks.yml/dispatches` with the
+   headers `Authorization: Bearer YOUR-TOKEN`, `Accept: application/vnd.github+json` and
+   `Content-Type: application/json`, and the body
+   `{"ref":"main","inputs":{"edition":"morning","send_emails":"true","automatic":"true"}}` (`evening` for the
+   second job). A run only goes ahead inside its window (8:30-10:15 AM, 4:00-5:40 PM) and once a day, so a
+   late backup run never sends a second or a stale email.
+
+### A read-only dashboard online (free)
+
+After each run, the workflow can also publish a read-only copy of the dashboard (built with
+`dailypicks site`) to [Cloudflare Pages](https://pages.cloudflare.com), behind a
+[Cloudflare Access](https://www.cloudflare.com/zero-trust/products/access/) login that only lets in the email
+addresses you list. You see the picks, the news, your plan, the forecast, the holdings check and the track
+record; changes (holdings, plan, mailing list) are made in the runner repository's files instead. **It shows
+your holdings and dollar amounts, so set up the login before anything is published:**
+
+1. In Cloudflare (free account), create a Pages project with *Upload assets*, uploading a folder with a
+   placeholder `index.html`. Its address is `NAME.pages.dev`.
+2. In Cloudflare Zero Trust (free plan), add an Access application of type *self-hosted* for both
+   `NAME.pages.dev` and `*.NAME.pages.dev`, with a policy that allows only your email address. Open
+   `NAME.pages.dev` in a private window to check that it asks you to log in.
+3. Create a Cloudflare API token with *Cloudflare Pages: Edit*, then add the secrets `CLOUDFLARE_API_TOKEN` and
+   `CLOUDFLARE_ACCOUNT_ID` and the variable `DAILYPICKS_SITE_PROJECT` (= `NAME`) to your runner repository.
+   Without that variable, nothing is published.
+
+### When it runs
 
 The runs follow the US stock market, which opens at 9:30 AM and closes at 4:00 PM New York time: the
 **Morning News** run starts at 8:45 AM, before the open, and the **Evening News** run at 4:10 PM, after the
@@ -379,6 +410,7 @@ picks. Online services are usually faster; free tiers are paced at `[llm] reques
 | `dailypicks app` | dashboard + daily morning and evening runs (`--no-browser`, `--no-auto-run`, `--port`) |
 | `dailypicks run` | pick today's ETFs now, in the terminal (`--refresh`) |
 | `dailypicks brief` | write the news briefing now: `morning` or `evening` (`--notify` for a desktop notification) |
+| `dailypicks site FOLDER` | write a read-only copy of the dashboard as files, for hosting (`--no-portfolio`) |
 | `dailypicks job morning\|evening` | one scheduled run without the dashboard (picks or wrap, then emails), for GitHub Actions or a server |
 | `dailypicks plan` | your core/satellite targets and how your holdings compare (`--risk`, `--satellite`) |
 | `dailypicks holdings import FILE` / `check` / `clear` | load your holdings and check them for overlap (`--no-ai`) |

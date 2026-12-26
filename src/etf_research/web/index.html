@@ -339,6 +339,10 @@
   .x { border: 0; background: none; color: var(--text-3); cursor: pointer; font-size: 18px; line-height: 1; padding: 2px 6px; border-radius: 6px; }
   .x:hover { color: var(--down); background: var(--down-soft); }
   body.print #mail { display: none !important; }
+  /* read-only copy (dailypicks site): no server behind it, so no controls that need one */
+  body.static #run, body.static #nw-update, body.static #pf-actions, body.static #pf-manual, body.static .onboard,
+  body.static .plan-controls, body.static #mail { display: none !important; }
+  body.static .print-only { display: block; }
 
   /* export dialog */
   dialog.export { border: 1px solid var(--border); border-radius: var(--radius); padding: 24px 26px; width: min(460px, 92vw);
@@ -529,6 +533,8 @@
 "use strict";
 const QS = new URLSearchParams(location.search);
 const PRINT = QS.get("print") === "1";
+const STATIC = window.DP_STATIC === true;   // a read-only copy made by `dailypicks site`: data comes from files
+if (STATIC) document.body.classList.add("static");
 if (PRINT) {
   const want = new Set((QS.get("sections") || "").split(",").filter(Boolean));
   document.body.classList.add("print", ...["news", "market", "portfolio"].filter(k => !want.has(k)).map(k => "omit-" + k));
@@ -548,7 +554,17 @@ const STEPS = [["Prices", /Downloading prices/], ["Economy", /economic data/], [
                ["Briefing", /News editor/], ["Done", /^Done/]];
 const BRIEF_STEPS = [["News", /Reading the news/], ["Markets", /how markets moved/], ["Editor", /News editor/], ["Done", /^Done/]];
 
+const STATIC_DATA = {"/api/status": "status", "/api/latest": "latest", "/api/history": "history", "/api/plan": "plan",
+                     "/api/holdings": "holdings", "/api/briefings": "briefings"};
 async function api(path, body) {
+  if (STATIC) {
+    if (body !== undefined) throw new Error("This is a read-only copy of the dashboard.");
+    const name = STATIC_DATA[path];
+    if (!name) return null;
+    const r = await fetch(`data/${name}.json`, {cache: "no-store"});
+    if (!r.ok) throw new Error(r.statusText);
+    return r.json();
+  }
   const opts = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json", "X-ETF-App": "1"},
                                           body: JSON.stringify(body)};
   const r = await fetch(path, opts);
@@ -577,6 +593,12 @@ async function poll() {
   try { st = await api("/api/status"); } catch { timer = setTimeout(poll, 5000); return; }
   const pill = $("#status");
   pill.className = "pill" + (st.running ? " working" : st.error ? " error" : "");
+  if (STATIC) {   // the copy is made after each run: say when
+    $("#status-text").textContent = "Updated " + new Date(st.built).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+    if (lastReport === undefined) await loadLatest();
+    if (lastReport === null) $("#picks").innerHTML = `<div class="card empty" style="grid-column:1/-1"><b>No picks yet</b>Picks are made each morning.</div>`;
+    return;
+  }
   $("#status-text").textContent = st.running ? "Working…" : st.error ? "Last run failed" :
       st.last_run ? `Updated ${new Date(st.last_run.date + "T12:00").toLocaleDateString(undefined, {month: "short", day: "numeric"})}` : "No picks yet";
   $("#run").disabled = st.running;
@@ -1176,6 +1198,11 @@ $("#export-go").onclick = async (ev) => {
   ev.preventDefault();
   const f = $("#export-form");
   const sections = ["news", "market", "portfolio"].filter(k => f.elements[k].checked);
+  if (STATIC) {   // no server to make the PDF: this browser's own "Save as PDF"
+    window.open(`./?print=1&sections=${sections.join(",")}&dialog=1`, "_blank");
+    $("#export-dlg").close();
+    return;
+  }
   const go = $("#export-go");
   go.disabled = true; $("#export-msg").textContent = "Making the PDF…";
   try {
@@ -1206,7 +1233,7 @@ $("#export-go").onclick = async (ev) => {
 loadPlan();
 loadHoldings();
 loadBriefings();
-if (!PRINT) loadMail();
+if (!PRINT && !STATIC) loadMail();
 if (PRINT) {
   $("#print-when").textContent = "Report made " + new Date().toLocaleString([], {weekday: "short", month: "short", day: "numeric",
                                    year: "numeric", hour: "numeric", minute: "2-digit"});

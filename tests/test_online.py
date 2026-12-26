@@ -207,4 +207,6 @@ def test_github_actions_templates_load(tmp_path):
     for cron in ("45 13 * * *", "45 12 * * *", "10 21 * * *", "10 20 * * *"):
         assert wf.count(cron) == 2, f"schedule {cron} and its time-slot check must use the same string"
     assert "secrets.DAILYPICKS_LLM_API_KEY" in wf and "job \"$EDITION\"" in wf
+    assert "automatic" in wf and "ref: main" in wf, "timer runs and current history"
+    assert wf.count("vars.DAILYPICKS_SITE_PROJECT != ''") == 2, "nothing is published until the site is set up"
     assert "app/" in (here / "gitignore").read_text(encoding="utf-8")

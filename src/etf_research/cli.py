@@ -262,6 +262,15 @@ def cmd_export(cfg: Config, args) -> int:
     return 0
 
 
+def cmd_site(cfg: Config, args) -> int:
+    from .site import build_site
+
+    files = build_site(cfg, Path(args.out), portfolio=not args.no_portfolio)
+    _say(f"Wrote a read-only dashboard to {Path(args.out).resolve()} ({len(files)} files). It shows your "
+         "holdings and dollar amounts unless built with --no-portfolio: host it behind a login.")
+    return 0
+
+
 def cmd_job(cfg: Config, args) -> int:
     """One scheduled run without the dashboard (for GitHub Actions or a server): the morning picks with the
     morning briefing, or the end-of-day wrap, then the emails. Exits 1 if the run or an email failed."""
@@ -428,6 +437,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("news", help="show the headlines the agents would read (no AI)")
 
+    st = sub.add_parser("site", help="write a read-only copy of the dashboard as files, for hosting")
+    st.add_argument("out", help="folder to write it to")
+    st.add_argument("--no-portfolio", action="store_true", help="leave out holdings, plan comparison and forecast")
+
     jb = sub.add_parser("job", help="one scheduled run without the dashboard: picks or wrap, then emails")
     jb.add_argument("edition", choices=["morning", "evening"])
     jb.add_argument("--no-email", action="store_true", help="make the picks or wrap but send no emails (a test run)")
@@ -468,6 +481,6 @@ def main(argv: list[str] | None = None) -> int:
         _say(f"Config error: {exc}")
         return 2
     _setup_logging(cfg, args.verbose, to_file=args.command == "app")
-    commands = {"plan": cmd_plan, "holdings": cmd_holdings, "setup": cmd_setup, "app": cmd_app, "run": cmd_run, "news": cmd_news, "brief": cmd_brief, "export": cmd_export, "mail": cmd_mail, "job": cmd_job, "scan": cmd_scan, "check": cmd_check,
+    commands = {"plan": cmd_plan, "holdings": cmd_holdings, "setup": cmd_setup, "app": cmd_app, "run": cmd_run, "news": cmd_news, "brief": cmd_brief, "export": cmd_export, "mail": cmd_mail, "job": cmd_job, "site": cmd_site, "scan": cmd_scan, "check": cmd_check,
                 "autostart": cmd_autostart}
     return commands[args.command](cfg, args)

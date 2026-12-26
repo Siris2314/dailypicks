@@ -5,20 +5,31 @@
 # Daily Picks README. Secrets to add under Settings > Secrets and variables > Actions:
 #   DAILYPICKS_LLM_API_KEY    the online AI service's key (e.g. a Gemini API key)
 #   DAILYPICKS_SMTP_PASSWORD  your email app password (only if you send emails)
+#
+# Optional, a read-only copy of the dashboard on Cloudflare Pages after each run (see the README; put a
+# Cloudflare Access login in front of it FIRST, it shows your holdings): the repository variable
+# DAILYPICKS_SITE_PROJECT (the Pages project's name) and the secrets CLOUDFLARE_API_TOKEN and
+# CLOUDFLARE_ACCOUNT_ID. Without the variable nothing is published.
+#
+# When it runs, timed around the US stock market (open 9:30 AM, close 4:00 PM, New York time):
+#   - A timer service (e.g. cron-job.org) starts it on time at 8:45 AM and 4:10 PM through the
+#     "Run workflow" API, with automatic = true. GitHub's own schedule below is often late by minutes
+#     and sometimes by hours, so it's only a backup.
+#   - An automatic run (timer or schedule) goes ahead only inside its window (morning 8:30-10:15 AM,
+#     evening 4:00-5:40 PM) and only once a day, so a late or duplicate start never sends a second or a
+#     stale email. Pressing "Run workflow" yourself always runs.
 
 name: Daily Picks
 
 on:
   schedule:
-    # Timed around the US stock market: it opens at 9:30 AM and closes at 4:00 PM New York time.
-    # GitHub's schedule is in UTC, so each run is listed twice, once for winter (EST, UTC-5) and once for
-    # summer (EDT, UTC-4); the "when" job below skips the one that doesn't match today. GitHub often starts
-    # scheduled runs 5-30 minutes late.
+    # Backup only, in UTC: each time is listed for winter (EST) and summer (EDT); the window check skips
+    # the one that doesn't fit.
     - cron: "45 13 * * *"   # morning, 8:45 AM in winter
     - cron: "45 12 * * *"   # morning, 8:45 AM in summer
     - cron: "10 21 * * *"   # after the close, 4:10 PM in winter
     - cron: "10 20 * * *"   # after the close, 4:10 PM in summer
-  workflow_dispatch:         # the "Run workflow" button on the Actions tab
+  workflow_dispatch:         # the "Run workflow" button, and the timer service
     inputs:
       edition:
         description: Which run
@@ -29,6 +40,10 @@ on:
         description: Send the emails (untick for a test run)
         type: boolean
         default: true
+      automatic:
+        description: Started by the timer service (leave unticked)
+        type: boolean
+        default: false
 
 permissions:
   contents: write            # to save the picks history back to this repository
@@ -38,33 +53,52 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  TZ: America/New_York       # your time zone: dates in emails and "today" follow it
+  TZ: America/New_York       # your time zone: dates in emails, "today" and the run windows follow it
 
 jobs:
   when:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
     outputs:
       run: ${{ steps.check.outputs.run }}
       edition: ${{ steps.check.outputs.edition }}
     steps:
+      - name: Today's history
+        uses: actions/checkout@v4
+        with:
+          ref: main          # the latest history, not the commit this run was started from
+          sparse-checkout: |
+            picks_history.json
+            briefings
+          sparse-checkout-cone-mode: false
+
       - id: check
         env:
+          EVENT: ${{ github.event_name }}
           SCHEDULE: ${{ github.event.schedule }}
           MANUAL_EDITION: ${{ inputs.edition }}
+          AUTOMATIC: ${{ inputs.automatic }}
         run: |
-          offset=$(date +%z)   # -0500 in winter, -0400 in summer (New York)
+          now=$(date +%H%M); today=$(date +%F)
           case "$SCHEDULE" in
-            "45 13 * * *") edition=morning; want=-0500 ;;
-            "45 12 * * *") edition=morning; want=-0400 ;;
-            "10 21 * * *") edition=evening; want=-0500 ;;
-            "10 20 * * *") edition=evening; want=-0400 ;;
-            *)             edition="$MANUAL_EDITION"; want="$offset" ;;   # Run workflow button
+            "45 13 * * *"|"45 12 * * *") edition=morning ;;
+            "10 21 * * *"|"10 20 * * *") edition=evening ;;
+            *)                           edition="$MANUAL_EDITION" ;;
           esac
-          echo "edition=$edition" >> "$GITHUB_OUTPUT"
-          if [ "$offset" = "$want" ]; then echo "run=true" >> "$GITHUB_OUTPUT"
-          else echo "run=false" >> "$GITHUB_OUTPUT"; echo "Not today's time slot (New York is UTC$offset); skipping."
+          run=true; why=""
+          if [ "$EVENT" = schedule ] || [ "$AUTOMATIC" = true ]; then
+            if [ "$edition" = morning ]; then lo=0830; hi=1015; else lo=1600; hi=1740; fi
+            if (( 10#$now < 10#$lo || 10#$now > 10#$hi )); then
+              run=false; why="it's $(date +%H:%M) in New York, outside the $edition window ($lo-$hi)"
+            elif [ "$edition" = morning ] && [ "$(python3 -c "import json; print((json.load(open('picks_history.json')).get('last_run') or {}).get('date', ''))" 2>/dev/null)" = "$today" ]; then
+              run=false; why="today's morning run already happened"
+            elif [ "$edition" = evening ] && [ -f "briefings/$today-evening.json" ]; then
+              run=false; why="today's evening run already happened"
+            fi
           fi
+          echo "edition=$edition" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          if [ "$run" = true ]; then echo "Running the $edition edition."; else echo "Skipping: $why."; fi
 
   run:
     needs: when
@@ -77,6 +111,8 @@ jobs:
     steps:
       - name: Your settings and history
         uses: actions/checkout@v4
+        with:
+          ref: main          # the latest history, even if this run waited behind another one
 
       - name: Daily Picks code
         uses: actions/checkout@v4
@@ -106,6 +142,18 @@ jobs:
           DAILYPICKS_LLM_API_KEY: ${{ secrets.DAILYPICKS_LLM_API_KEY }}
           DAILYPICKS_SMTP_PASSWORD: ${{ secrets.DAILYPICKS_SMTP_PASSWORD }}
 
+      - name: Build the dashboard
+        if: success() && vars.DAILYPICKS_SITE_PROJECT != ''
+        run: dailypicks --config config.toml site site
+
+      - name: Publish the dashboard
+        if: success() && vars.DAILYPICKS_SITE_PROJECT != ''
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy site --project-name=${{ vars.DAILYPICKS_SITE_PROJECT }} --branch=main --commit-dirty=true
+
       - name: Save the history
         if: always()
         run: |
@@ -113,4 +161,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git diff --cached --quiet || git commit -m "Daily Picks: $EDITION run, $(date +%F)"
+          git pull --rebase origin main
           git push
