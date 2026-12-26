@@ -367,20 +367,20 @@ service (above) and, for the emails, a mailing list.
 ### A read-only dashboard online (free)
 
 After each run, the workflow can also publish a read-only copy of the dashboard (built with
-`dailypicks site`) to [Cloudflare Pages](https://pages.cloudflare.com), behind a
+`dailypicks site`) to Cloudflare, as a static-files Worker, behind a
 [Cloudflare Access](https://www.cloudflare.com/zero-trust/products/access/) login that only lets in the email
 addresses you list. You see the picks, the news, your plan, the forecast, the holdings check and the track
 record; changes (holdings, plan, mailing list) are made in the runner repository's files instead. **It shows
 your holdings and dollar amounts, so set up the login before anything is published:**
 
-1. In Cloudflare (free account), create a Pages project with *Upload assets*, uploading a folder with a
-   placeholder `index.html`. Its address is `NAME.pages.dev`.
-2. In Cloudflare Zero Trust (free plan), add an Access application of type *self-hosted* for both
-   `NAME.pages.dev` and `*.NAME.pages.dev`, with a policy that allows only your email address. Open
-   `NAME.pages.dev` in a private window to check that it asks you to log in.
-3. Create a Cloudflare API token with *Cloudflare Pages: Edit*, then add the secrets `CLOUDFLARE_API_TOKEN` and
-   `CLOUDFLARE_ACCOUNT_ID` and the variable `DAILYPICKS_SITE_PROJECT` (= `NAME`) to your runner repository.
-   Without that variable, nothing is published.
+1. In Cloudflare (free account), go to *Workers & Pages*, *Create application*, *Upload your static files*,
+   and upload a folder with a placeholder `index.html`. Its address is `NAME.YOU.workers.dev`.
+2. In the Worker's settings, under domains and routes, turn on Cloudflare Access for its `workers.dev` address
+   and turn preview URLs off. In Zero Trust, make the Access policy allow only your email address. Open the
+   address in a private window to check that it asks you to log in.
+3. Create a Cloudflare API token with *Workers Scripts: Edit* for your account, then add the secrets
+   `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` and the variable `DAILYPICKS_SITE_PROJECT` (= the Worker's
+   `NAME`) to your runner repository. Without that variable, nothing is published.
 
 ### When it runs
 
