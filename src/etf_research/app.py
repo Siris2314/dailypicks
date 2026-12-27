@@ -105,6 +105,7 @@ class Engine:
         from .briefing import load_briefing
         from .mailer import (MailError, evening_email, load_list, morning_email, recipients_for, save_list, send,
                              sender_from, test_email)
+        from .subscribers import KVError, Recipient, Subscribers, kv_from_env, signup_url
 
         s = sender_from(self.cfg)
         if s is None:
@@ -114,12 +115,24 @@ class Engine:
             return 0
         today = date.today().isoformat()
         data = load_list(self.cfg.base_dir)
+        signup = signup_url(self.cfg)
         if edition == "test":
-            send(s, [s.username], *test_email())
+            send(s, [s.username], *test_email(signup))
             return 1
-        to = recipients_for(data, edition)
-        if not to or (not force and (data["sent"].get(edition) or {}).get("date") == today
-                      and not (data["sent"][edition]).get("error")):
+        if not force and (data["sent"].get(edition) or {}).get("date") == today \
+                and not data["sent"][edition].get("error"):
+            return 0
+        kv = kv_from_env()
+        if kv is not None:   # your list plus confirmed sign-ups, minus anyone who unsubscribed
+            try:
+                to = Subscribers(kv, signup).recipients(edition, data["recipients"])
+            except KVError as exc:
+                log.warning("sign-up list unavailable, sending to your own list only: %s", exc)
+                self._say(f"Couldn't read the sign-up list ({exc}); sending to your own list only.")
+                to = [Recipient(e) for e in recipients_for(data, edition)]
+        else:
+            to = [Recipient(e) for e in recipients_for(data, edition)]
+        if not to:
             return 0
         if edition == "morning":
             report = self.latest()
@@ -132,12 +145,12 @@ class Engine:
                 for p in report["picks"]:
                     p["why_public"] = p.get("why_public") or public_text(p.get("why_today", ""), held, p["ticker"]) \
                         or p["headline"]
-            subject, text, body = morning_email(report, load_briefing(self.cfg, "morning", report["day"]))
+            subject, text, body = morning_email(report, load_briefing(self.cfg, "morning", report["day"]), signup)
         else:
             b = load_briefing(self.cfg, "evening")
             if not b:
                 raise MailError("There's no end-of-day wrap to send yet.")
-            subject, text, body = evening_email(b)
+            subject, text, body = evening_email(b, signup)
         record = {"date": today, "at": datetime.now().isoformat(timespec="seconds")}
         try:
             n = send(s, to, subject, text, body)
@@ -150,6 +163,24 @@ class Engine:
             data["sent"][edition] = record
             save_list(self.cfg.base_dir, data)
         return n
+
+    def send_confirmations(self) -> int:
+        """Email a confirmation link to everyone who signed up on the page and hasn't had one yet."""
+        from .mailer import confirm_email, send, sender_from
+        from .subscribers import (Recipient, action_link, kv_from_env, mark_confirmation_sent, pending_confirmations,
+                                  signup_url)
+
+        s, kv, signup = sender_from(self.cfg), kv_from_env(), signup_url(self.cfg)
+        if s is None or kv is None or not signup:
+            return 0
+        sent = 0
+        for email, meta, expiration in pending_confirmations(kv):
+            send(s, [Recipient(email)], *confirm_email(action_link(signup, "confirm", email, meta["t"]), signup))
+            mark_confirmation_sent(kv, email, meta, expiration)
+            sent += 1
+        if sent:
+            self._say(f"Sent {sent} sign-up confirmation email{'s' if sent != 1 else ''}.")
+        return sent
 
     def _auto_mail(self, edition: str) -> None:
         try:

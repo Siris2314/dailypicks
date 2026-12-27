@@ -100,6 +100,7 @@ class MailConfig:
     username: str = ""              # your email address; mail is sent from it
     from_name: str = "Daily Picks"
     password: str = ""              # only in config.local.toml (or DAILYPICKS_SMTP_PASSWORD), never config.toml
+    signup_url: str = ""            # the public sign-up page (deploy/signup-worker), linked in every email
 
 
 @dataclass

@@ -11,6 +11,12 @@
 # DAILYPICKS_SITE_PROJECT (the Worker's name) and the secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
 # Without the variable nothing is published.
 #
+# Optional, a public sign-up page for the newsletter (deploy/signup-worker in the Daily Picks code), with
+# confirmation emails and one-click unsubscribe: the variables DAILYPICKS_SIGNUP_WORKER (its name),
+# DAILYPICKS_SIGNUP_URL (its https address), DAILYPICKS_KV_NAMESPACE (a Cloudflare KV namespace id) and
+# DAILYPICKS_TURNSTILE_SITEKEY, and the secrets DAILYPICKS_TURNSTILE_SECRET and DAILYPICKS_DISPATCH_TOKEN
+# (fine-grained, Actions read and write on this repository). The Cloudflare token also needs KV edit access.
+#
 # When it runs, timed around the US stock market (open 9:30 AM, close 4:00 PM, New York time):
 #   - A timer service (e.g. cron-job.org) starts it on time at 8:45 AM and 4:10 PM through the
 #     "Run workflow" API, with automatic = true. GitHub's own schedule below is often late by minutes
@@ -34,7 +40,7 @@ on:
       edition:
         description: Which run
         type: choice
-        options: [morning, evening]
+        options: [morning, evening, confirm]
         default: morning
       send_emails:
         description: Send the emails (untick for a test run)
@@ -141,13 +147,18 @@ jobs:
         env:
           DAILYPICKS_LLM_API_KEY: ${{ secrets.DAILYPICKS_LLM_API_KEY }}
           DAILYPICKS_SMTP_PASSWORD: ${{ secrets.DAILYPICKS_SMTP_PASSWORD }}
+          # the sign-up list (optional): Cloudflare KV, read and written through Cloudflare's API
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DAILYPICKS_KV_NAMESPACE: ${{ vars.DAILYPICKS_KV_NAMESPACE }}
+          DAILYPICKS_SIGNUP_URL: ${{ vars.DAILYPICKS_SIGNUP_URL }}
 
       - name: Build the dashboard
-        if: success() && vars.DAILYPICKS_SITE_PROJECT != ''
+        if: success() && env.EDITION != 'confirm' && vars.DAILYPICKS_SITE_PROJECT != ''
         run: dailypicks --config config.toml site "$RUNNER_TEMP/site"   # outside the repo: never committed
 
       - name: Publish the dashboard
-        if: success() && vars.DAILYPICKS_SITE_PROJECT != ''
+        if: success() && env.EDITION != 'confirm' && vars.DAILYPICKS_SITE_PROJECT != ''
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -158,6 +169,36 @@ jobs:
           # preview_urls false: no extra per-upload addresses (wrangler turns them on unless told not to)
           printf '{"name": "%s", "compatibility_date": "2026-12-01", "workers_dev": true, "preview_urls": false, "assets": {"directory": "./site"}}\n' "$SITE_NAME" > wrangler.json
           npx --yes wrangler@4 deploy --config wrangler.json
+
+      - name: Publish the sign-up page
+        if: success() && env.EDITION != 'confirm' && vars.DAILYPICKS_SIGNUP_WORKER != '' && vars.DAILYPICKS_KV_NAMESPACE != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+          WORKER_NAME: ${{ vars.DAILYPICKS_SIGNUP_WORKER }}
+          KV_ID: ${{ vars.DAILYPICKS_KV_NAMESPACE }}
+          TURNSTILE_SITEKEY: ${{ vars.DAILYPICKS_TURNSTILE_SITEKEY }}
+          TURNSTILE_SECRET: ${{ secrets.DAILYPICKS_TURNSTILE_SECRET }}
+          DISPATCH_TOKEN: ${{ secrets.DAILYPICKS_DISPATCH_TOKEN }}
+          REPO: ${{ github.repository }}
+          WORKER_JS: ${{ github.workspace }}/app/deploy/signup-worker/worker.js
+        working-directory: ${{ runner.temp }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          e = os.environ
+          json.dump({"name": e["WORKER_NAME"], "main": e["WORKER_JS"], "compatibility_date": "2026-12-01",
+                     "workers_dev": True, "preview_urls": False,
+                     "kv_namespaces": [{"binding": "SUBS", "id": e["KV_ID"]}],
+                     "vars": {"TURNSTILE_SITEKEY": e["TURNSTILE_SITEKEY"], "GITHUB_REPO": e["REPO"],
+                              "WORKFLOW": "dailypicks.yml"}}, open("signup-wrangler.json", "w"))
+          json.dump({"TURNSTILE_SECRET": e["TURNSTILE_SECRET"], "GITHUB_TOKEN": e["DISPATCH_TOKEN"]},
+                    open("signup-secrets.json", "w"))
+          PY
+          npx --yes wrangler@4 deploy --config signup-wrangler.json
+          npx --yes wrangler@4 secret bulk signup-secrets.json --config signup-wrangler.json
+          rm -f signup-secrets.json
 
       - name: Save the history
         if: always()

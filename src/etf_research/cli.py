@@ -289,6 +289,15 @@ def cmd_job(cfg: Config, args) -> int:
 
     e._say = loud
     e.running = True
+    try:   # anyone who signed up on the page since the last run gets their confirmation email first
+        n = e.send_confirmations()
+        if args.edition == "confirm":
+            print(f"Sent {n} confirmation email{'s' if n != 1 else ''}.", flush=True)
+            return 0
+    except Exception as exc:
+        print(f"Couldn't send sign-up confirmations: {exc}", flush=True)
+        if args.edition == "confirm":
+            return 1
     if args.edition == "morning":
         e._run()
     else:
@@ -442,7 +451,8 @@ def build_parser() -> argparse.ArgumentParser:
     st.add_argument("--no-portfolio", action="store_true", help="leave out holdings, plan comparison and forecast")
 
     jb = sub.add_parser("job", help="one scheduled run without the dashboard: picks or wrap, then emails")
-    jb.add_argument("edition", choices=["morning", "evening"])
+    jb.add_argument("edition", choices=["morning", "evening", "confirm"],
+                    help="confirm: only send confirmation emails to new sign-ups")
     jb.add_argument("--no-email", action="store_true", help="make the picks or wrap but send no emails (a test run)")
 
     ml = sub.add_parser("mail", help="the mailing list for the morning picks and the end-of-day wrap")

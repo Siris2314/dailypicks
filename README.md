@@ -382,6 +382,29 @@ your holdings and dollar amounts, so set up the login before anything is publish
    `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` and the variable `DAILYPICKS_SITE_PROJECT` (= the Worker's
    `NAME`) to your runner repository. Without that variable, nothing is published.
 
+### A public sign-up page for the newsletter (free)
+
+Every email can end with a **Sign up** button and a working one-click **Unsubscribe**, served by a small
+public Cloudflare Worker ([`deploy/signup-worker`](deploy/signup-worker)) that the workflow deploys:
+
+- People enter their email and choose the morning and/or evening email; Cloudflare
+  [Turnstile](https://www.cloudflare.com/products/turnstile/) keeps bots out, and each address can sign up at
+  most a few times an hour.
+- The page starts the workflow's `confirm` run, which emails a confirmation link from your address within a
+  minute or two. Only people who confirm are added, so nobody can sign up someone else.
+- Confirm and unsubscribe links only act after a button press, so email scanners that open links can't
+  trigger them; mail apps' own one-click unsubscribe (RFC 8058) works too.
+- The list lives in Cloudflare KV, not in the repository. People you add yourself (`mailing_list.json`) get
+  an unsubscribe link as well, and anyone who unsubscribes is never emailed again unless they sign up again.
+
+Setup, in Cloudflare: create a KV namespace, add KV edit access (*Workers KV Storage: Edit*) to your API
+token, and create a Turnstile widget for the page's address. In your runner repository, add the variables
+`DAILYPICKS_KV_NAMESPACE`, `DAILYPICKS_SIGNUP_WORKER` (a name such as `dailypicks-signup`),
+`DAILYPICKS_SIGNUP_URL` (`https://NAME.YOU.workers.dev`) and `DAILYPICKS_TURNSTILE_SITEKEY`, and the secrets
+`DAILYPICKS_TURNSTILE_SECRET` and `DAILYPICKS_DISPATCH_TOKEN` (a fine-grained GitHub token with *Actions: Read
+and write* on the runner repository; the timer's token works). Personal Gmail sends at most about 500 emails a
+day, so for a large list, move to a newsletter service.
+
 ### When it runs
 
 The runs follow the US stock market, which opens at 9:30 AM and closes at 4:00 PM New York time: the

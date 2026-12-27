@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Daily Picks sign-up page (Cloudflare Worker). Tests: node --test"
+}
